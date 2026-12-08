@@ -32,6 +32,7 @@ HOOK="$(git rev-parse --path-format=absolute --git-path hooks)/pre-commit"
 grep -qF "$MAIN/.build/lefthook/" "$HOOK" 2>/dev/null || Scripts/setup.sh
 
 [ "${1:-}" = "--build" ] || exit 0
+source Scripts/xcode-storage.sh
 
 # Private DerivedData per worktree: without it this build shares Xcode's own
 # DerivedData for the project, and re-resolving the package graph underneath an
@@ -44,4 +45,5 @@ DD="/tmp/lume-dd-$(basename "$PWD")"
 xcodebuild build -scheme Lume -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' ARCHS=arm64 \
   -derivedDataPath "$DD" \
-  -clonedSourcePackagesDirPath ~/Library/Developer/Lume-SharedSPM -quiet
+  -clonedSourcePackagesDirPath "$LUME_SHARED_SPM" \
+  -packageCachePath "$LUME_PACKAGE_CACHE" -quiet

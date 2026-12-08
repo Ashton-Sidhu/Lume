@@ -29,7 +29,6 @@
         #endif
         @State private var configService = RecordingServerConfigService.shared
         @State private var store = RecordingServerStore.shared
-        @State private var showPaywall = false
         @State private var showingRecordings = false
 
         /// Resolved through `LiveTVLayoutMode(storedValue:)`, so a missing or
@@ -39,14 +38,6 @@
             Binding(
                 get: { LiveTVLayoutMode(storedValue: layoutModeRaw) },
                 set: { layoutModeRaw = $0.rawValue }
-            )
-        }
-
-        private var access: RecordingSettingsAccess {
-            RecordingSettingsAccess(
-                isUnlocked: store.isUnlocked,
-                hasServers: !configService.servers.isEmpty,
-                isPaired: store.isPaired
             )
         }
 
@@ -96,7 +87,7 @@
 
                 Section {
                     recordingServerRow
-                    if access.showsRecordingsRow {
+                    if store.isPaired {
                         recordingsRow
                     }
                 } header: {
@@ -107,74 +98,41 @@
             }
             .platformNavigationTitle("Live TV")
             .recordingsLibrarySheet(isPresented: $showingRecordings)
-            .paywall(isPresented: $showPaywall, highlight: .recordingServer)
         }
 
         // MARK: - Recording
 
-        /// Free with nothing paired, the row opens the paywall rather than a
-        /// page that would only repeat it. A lapsed subscriber's paired server
-        /// stays reachable, crown and all, so it can be removed.
-        @ViewBuilder
         private var recordingServerRow: some View {
-            if access.serverRowOpensPaywall {
-                Button {
-                    showPaywall = true
-                } label: {
-                    HStack(spacing: 8) {
-                        recordingServerLabel
-                        Image(systemName: "chevron.forward")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } else {
-                NavigationLink {
-                    RecordingServerSettingsView()
-                } label: {
-                    recordingServerLabel
-                }
+            NavigationLink {
+                RecordingServerSettingsView()
+            } label: {
+                recordingServerLabel
             }
         }
 
         private var recordingServerLabel: some View {
             HStack {
                 Label("Recording Server", systemImage: "record.circle")
-                if access.serverRowShowsBadge {
-                    PremiumBadge()
-                }
                 Spacer(minLength: 8)
-                if let value = recordingServerValue {
-                    value
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                recordingServerValue
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
 
-        /// The paired server's name, "Not paired" once pairing is open to the
-        /// user, and nothing on the locked row (the crown says enough).
-        private var recordingServerValue: Text? {
+        private var recordingServerValue: Text {
             if let server = configService.activeServer, !server.name.isEmpty {
                 return Text(verbatim: server.name)
             }
-            return access.serverRowOpensPaywall ? nil : Text("Not paired")
+            return Text("Not paired")
         }
 
-        /// The same rule as the Live TV toolbar's Recordings button: without
-        /// Lume Pro it carries the plain crown and opens the paywall.
         private var recordingsRow: some View {
             Button {
-                if access.recordingsRowOpensPaywall {
-                    showPaywall = true
-                } else {
-                    showingRecordings = true
-                }
+                showingRecordings = true
             } label: {
                 HStack(spacing: 8) {
-                    Label("Recordings", systemImage: access.recordingsRowOpensPaywall ? "crown" : "recordingtape")
+                    Label("Recordings", systemImage: "recordingtape")
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.forward")
                         .font(.footnote.weight(.semibold))

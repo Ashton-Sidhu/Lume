@@ -101,4 +101,69 @@
             #expect(verdict(.loading, moved: 0) == .refilling)
         }
     }
+
+    struct AetherEngineLiveReconnectMonitorTests {
+        private func fallbackTimes(_ trace: [(Int, LumeAetherPhase)], observesRebuffering: Bool = false) -> [Int] {
+            var monitor = LiveReconnectMonitor()
+            let start = ContinuousClock.Instant.now
+            return trace.compactMap { seconds, phase in
+                monitor.record(phase, at: start + .seconds(seconds), observesRebuffering: observesRebuffering) ? seconds : nil
+            }
+        }
+
+        @Test func `brief recoveries between reconnects still trigger fallback`() {
+            #expect(fallbackTimes([
+                (0, .stalled(reconnecting: true)),
+                (1, .rebuffering),
+                (2, .playing),
+                (5, .stalled(reconnecting: true)),
+                (7, .playing),
+                (15, .stalled(reconnecting: true))
+            ]) == [15])
+        }
+
+        @Test func `duplicate notifications and buffering alone do not trigger fallback`() {
+            #expect(fallbackTimes([
+                (0, .stalled(reconnecting: true)),
+                (1, .rebuffering),
+                (2, .stalled(reconnecting: true)),
+                (3, .playing),
+                (4, .rebuffering),
+                (5, .stalled(reconnecting: true))
+            ]).isEmpty)
+        }
+
+        @Test func `old reconnects expire and pausing clears the window`() {
+            #expect(fallbackTimes([
+                (0, .stalled(reconnecting: true)),
+                (1, .playing),
+                (20, .stalled(reconnecting: true)),
+                (21, .playing),
+                (31, .stalled(reconnecting: true)),
+                (32, .paused),
+                (33, .stalled(reconnecting: true))
+            ]).isEmpty)
+        }
+
+        @Test func `repeated buffering on a channel with an alternate can trigger fallback`() {
+            let trace: [(Int, LumeAetherPhase)] = [
+                (0, .rebuffering), (1, .playing),
+                (3, .rebuffering), (4, .playing),
+                (6, .rebuffering), (7, .playing)
+            ]
+            #expect(fallbackTimes(trace, observesRebuffering: true) == [7])
+            #expect(fallbackTimes(trace).isEmpty)
+        }
+
+        @Test func `brief buffering notifications do not justify changing format`() {
+            let start = ContinuousClock.Instant.now
+            var monitor = LiveReconnectMonitor()
+            for tick in 0 ..< 15 {
+                let began = start + .milliseconds(tick * 100)
+                _ = monitor.record(.rebuffering, at: began, observesRebuffering: true)
+                let switched = monitor.record(.playing, at: began + .milliseconds(30), observesRebuffering: true)
+                #expect(!switched)
+            }
+        }
+    }
 #endif

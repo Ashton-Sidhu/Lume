@@ -56,20 +56,18 @@ extension CatalogScope {
 /// Toolbar menu that switches the global active playlist. Drop one into any
 /// view's toolbar and bind it to the shared `@AppStorage` selection.
 ///
-/// The paywall and Settings are presented by the host rather than from here:
+/// Settings is presented by the host rather than from here:
 /// a sheet attached inside a toolbar item is not reliably presented.
 struct PlaylistSwitcher: View {
     let playlists: [Playlist]
     @Binding var selectedPlaylistID: String
-    let presentPaywall: (PremiumFeature) -> Void
-    /// Opens Settings › Combined View, for a Pro user picking Combined before
+    /// Opens Settings › Combined View, when picking Combined before
     /// two playlists are in it.
     let openCombinedSettings: () -> Void
     /// Optional so previews (and any host that doesn't inject it) still switch
     /// instantly; when present, the switch routes through the blocking overlay.
     @Environment(PlaylistSwitchModel.self) private var switchModel: PlaylistSwitchModel?
     @Environment(\.catalogScope) private var scope
-    @State private var premium = PremiumManager.shared
 
     var body: some View {
         let scope = scope
@@ -83,13 +81,9 @@ struct PlaylistSwitcher: View {
                     Label(PlaylistSelectionStore.combinedTitle, systemImage: combinedSymbol(for: scope))
                 }
                 Divider()
-                ForEach(QuickSwitchResolver.playlistRows(playlists, scope: scope, isPremium: premium.isPremium)) { row in
+                ForEach(QuickSwitchResolver.playlistRows(playlists, scope: scope)) { row in
                     Button {
-                        if row.isLocked {
-                            presentPaywall(.multiplePlaylists)
-                        } else {
-                            select(id: row.item.id.uuidString, name: row.item.name)
-                        }
+                        select(id: row.item.id.uuidString, name: row.item.name)
                     } label: {
                         Label(row.item.name, systemImage: Self.symbol(for: row))
                     }
@@ -117,11 +111,8 @@ struct PlaylistSwitcher: View {
         }
     }
 
-    /// A checkmark on the current playlist and a crown on the ones the free plan
-    /// locks — the same crown a locked Add Playlist shows.
     private static func symbol(for row: QuickSwitchRow<Playlist>) -> String {
-        if row.isCurrent { return "checkmark" }
-        return row.isLocked ? "crown" : ""
+        row.isCurrent ? "checkmark" : ""
     }
 
     // Width ceiling for the label in the toolbar. Deliberately a fixed value
@@ -141,9 +132,7 @@ struct PlaylistSwitcher: View {
     }
 
     private func selectCombined() {
-        switch QuickSwitchResolver.combinedAction(playlists, scope: scope, isPremium: premium.isPremium) {
-        case .paywall:
-            presentPaywall(.multiplePlaylists)
+        switch QuickSwitchResolver.combinedAction(playlists, scope: scope) {
         case .configure:
             openCombinedSettings()
         case .alreadyCurrent:
@@ -153,10 +142,8 @@ struct PlaylistSwitcher: View {
         }
     }
 
-    /// The plain crown marks a locked action (never a "PRO" capsule).
     private func combinedSymbol(for scope: CatalogScope) -> String {
-        if !premium.isPremium { return "crown" }
-        return scope.isCombined ? "checkmark" : ""
+        scope.isCombined ? "checkmark" : ""
     }
 }
 
@@ -166,7 +153,6 @@ struct PlaylistSwitcher: View {
     PlaylistSwitcher(
         playlists: [playlist1, playlist2],
         selectedPlaylistID: .constant(playlist1.id.uuidString),
-        presentPaywall: { _ in },
         openCombinedSettings: {}
     )
     .environment(\.catalogScope, .isolated(playlist1.id))
@@ -177,12 +163,11 @@ struct PlaylistSwitcher: View {
     PlaylistSwitcher(
         playlists: [playlist],
         selectedPlaylistID: .constant(playlist.id.uuidString),
-        presentPaywall: { _ in },
         openCombinedSettings: {}
     )
     .environment(\.catalogScope, .isolated(playlist.id))
 }
 
 #Preview("Empty") {
-    PlaylistSwitcher(playlists: [], selectedPlaylistID: .constant(""), presentPaywall: { _ in }, openCombinedSettings: {})
+    PlaylistSwitcher(playlists: [], selectedPlaylistID: .constant(""), openCombinedSettings: {})
 }

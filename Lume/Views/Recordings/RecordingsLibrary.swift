@@ -336,7 +336,6 @@ final class RecordingsLibraryModel {
     var playingMedia: PlayableMedia?
     var pendingAction: RecordingLibraryAction?
     var failure: RecordingLibraryFailure?
-    var showingPaywall = false
     /// The recording whose playback grant is being requested.
     private(set) var loadingID: RecordingID?
     private(set) var hiddenIDs: Set<RecordingID> = []
@@ -379,8 +378,6 @@ final class RecordingsLibraryModel {
             defer { loadingID = nil }
             do throws(RecordingActionError) {
                 playingMedia = try await store.playbackMedia(for: recording)
-            } catch .premiumRequired {
-                showingPaywall = true
             } catch .server(.cancelled) {
                 // Superseded; nothing to report.
             } catch {
@@ -402,8 +399,6 @@ final class RecordingsLibraryModel {
                 } else {
                     try await store.stop(id: id)
                 }
-            } catch .premiumRequired {
-                showingPaywall = true
             } catch .server(.cancelled) {
                 // Superseded; nothing to report.
             } catch {
@@ -427,12 +422,6 @@ struct RecordingsLibraryEmptyState: View {
                 "No Recording Server",
                 systemImage: "record.circle",
                 description: Text("Pair a recording server in Settings to record live TV.")
-            )
-        } else if !store.isUnlocked {
-            ContentUnavailableView(
-                "Recordings",
-                systemImage: "crown",
-                description: Text("Recording requires Lume Pro.")
             )
         } else if case let .unreachable(error) = store.reachability {
             ContentUnavailableView {
@@ -461,7 +450,7 @@ struct RecordingsLibraryEmptyState: View {
 
 extension View {
     /// The library's server polling, parental filter, stop / cancel / delete
-    /// confirmation, failure alert and paywall. `confirmsOnRows` leaves the
+    /// confirmation and failure alert. `confirmsOnRows` leaves the
     /// confirmation to each row's `recordingActionConfirmation(_:for:)`.
     func recordingsLibraryActions(_ model: RecordingsLibraryModel, confirmsOnRows: Bool = false) -> some View {
         modifier(RecordingsLibraryActions(model: model, confirmsOnRows: confirmsOnRows))
@@ -500,7 +489,6 @@ private struct RecordingsLibraryActions: ViewModifier {
             } message: { failure in
                 Text(failure.message)
             }
-            .paywall(isPresented: $model.showingPaywall, highlight: .recordingServer)
     }
 
     private var failurePresented: Binding<Bool> {

@@ -11,8 +11,9 @@ Scripts/run-performance-tests.sh ParsingBenchmarks/testXMLTVDateParsing
 ```
 
 The script builds into its own `-derivedDataPath` (`/tmp/lume-perf-dd`, override
-with `LUME_PERF_DD`) and pairs it with `-clonedSourcePackagesDirPath`
-(`~/Library/Developer/Lume-SharedSPM`, override with `LUME_PERF_SPM`). The pair
+with `LUME_PERF_DD`) and pairs it with the paths selected by
+`Scripts/xcode-storage.sh`. Override the checkout path with `LUME_PERF_SPM`
+and the download cache with `LUME_PACKAGE_CACHE`. The shared checkout
 is not optional: a private DerivedData without a shared package clone re-clones
 the whole package graph — KSPlayer's FFmpeg xcframeworks plus VLCKit's 865 MB
 one, ~6.4 GB per build dir.

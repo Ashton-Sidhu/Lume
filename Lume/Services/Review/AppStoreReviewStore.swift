@@ -42,9 +42,6 @@ nonisolated struct AppStoreReviewStore {
     private static let lastPromptedAtKey = "appstore.review.lastPromptedAt.v1"
     /// Seeded directly by the trimming test, so not `private`.
     static let attemptDatesKey = "appstore.review.attemptDates.v1"
-    /// When the paywall was last closed. A policy input like any other, so the
-    /// window it opens is covered by tests rather than living in the shim.
-    private static let paywallDismissedAtKey = "appstore.review.paywallDismissedAt.v1"
 
     // MARK: - Reads
 
@@ -72,10 +69,6 @@ nonisolated struct AppStoreReviewStore {
         defaults.array(forKey: Self.attemptDatesKey) as? [Date] ?? []
     }
 
-    var paywallDismissedAt: Date? {
-        defaults.object(forKey: Self.paywallDismissedAtKey) as? Date
-    }
-
     // MARK: - Writes
 
     /// Counts a launch and, on the first one after this build is installed,
@@ -94,13 +87,6 @@ nonisolated struct AppStoreReviewStore {
     func recordCompletedTitle() {
         #if !os(tvOS)
             defaults.set(completedTitles + 1, forKey: Self.completionCountKey)
-        #endif
-    }
-
-    /// Timestamps a paywall dismissal, so the prompt can stay out of its way.
-    func recordPaywallDismissal(now: Date = Date()) {
-        #if !os(tvOS)
-            defaults.set(now, forKey: Self.paywallDismissedAtKey)
         #endif
     }
 
@@ -137,7 +123,6 @@ nonisolated struct AppStoreReviewStore {
             sessionWasHealthy: sessionWasHealthy,
             isAppStoreBuild: isAppStoreBuild,
             isChildProfileActive: isChildProfileActive,
-            paywallDismissedAt: paywallDismissedAt,
             now: now
         )
     }

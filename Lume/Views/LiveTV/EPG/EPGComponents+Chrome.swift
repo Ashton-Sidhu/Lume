@@ -244,9 +244,6 @@ struct EPGRulerCorner: View {
         let playlistIDs: [UUID]
         @Environment(\.recordChannel) private var recordChannel
 
-        /// The long press offers Record where the paired server records one of
-        /// the guide's playlists, behind the crown if Lume Pro has lapsed, so
-        /// Pro doesn't change the hint.
         private var offersRecording: Bool {
             guard let recordChannel else { return false }
             return playlistIDs.contains { recordChannel.offersRecording(inPlaylist: $0) }

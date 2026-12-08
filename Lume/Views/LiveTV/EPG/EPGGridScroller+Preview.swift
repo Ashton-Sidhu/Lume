@@ -19,7 +19,7 @@
         /// so Up from the top row still reaches the tab bar.
         var previewBand: some View {
             EPGPreviewBand(
-                target: previewTarget,
+                target: playbackPreviewTarget,
                 settledRow: previewRow,
                 dataVersion: dataVersion,
                 isFrozen: isPreviewFrozen,
@@ -30,7 +30,7 @@
                 onFailure: { [streamID = previewTarget?.streamID] in markPreviewFailed(streamID) }
             )
             .equatable()
-            .task(id: PreviewSettleKey(streamID: previewFocusedStreamID, isFrozen: isPreviewFrozen)) {
+            .task(id: PreviewSettleKey(streamID: previewSettleStreamID, isFrozen: isPreviewFrozen, warmsOnFocus: warmsOnFocus)) {
                 await settlePreview()
             }
             .onChange(of: HeroFocusKey(streamID: previewFocusedStreamID, dataVersion: dataVersion), initial: true) {
@@ -50,6 +50,22 @@
             virtualFocusRow?.id
         }
 
+        private var warmsOnFocus: Bool {
+            PlayerEnginePriority.resolve(priorityRaw: previewEnginePriorityRaw, legacyEngineRaw: previewLegacyEngineRaw)
+                .first == .aetherEngine
+        }
+
+        private var previewSettleStreamID: String? {
+            warmsOnFocus && !surfaceFocused ? nil : previewFocusedStreamID
+        }
+
+        private var playbackPreviewTarget: EPGPreviewTarget? {
+            guard !isPreviewFrozen, warmsOnFocus else { return previewTarget }
+            // Stop the previous tile as soon as focus leaves its row. A new
+            // stream can only open after focus settles on its own row.
+            return previewTarget?.streamID == previewSettleStreamID ? previewTarget : nil
+        }
+
         private var previewRow: EPGChannelRow? {
             guard let target = previewTarget else { return nil }
             if rows.indices.contains(target.rowIndex), rows[target.rowIndex].id == target.streamID {
@@ -62,9 +78,13 @@
             // Settles whether or not the preview may play: the hero describes
             // the settled channel and shows its logo when the video can't run.
             guard !isPreviewFrozen else { return }
+            if warmsOnFocus {
+                if previewTarget?.streamID != previewSettleStreamID { previewTarget = nil }
+                guard previewSettleStreamID != nil else { return }
+            }
             let streamID: String
             switch GuidePreviewPolicy.step(
-                focused: previewFocusedStreamID,
+                focused: previewSettleStreamID,
                 current: previewTarget?.streamID,
                 first: rows.first?.id
             ) {
@@ -105,6 +125,7 @@
     private struct PreviewSettleKey: Equatable {
         let streamID: String?
         let isFrozen: Bool
+        let warmsOnFocus: Bool
     }
 
     private struct HeroFocusKey: Equatable {
@@ -112,9 +133,6 @@
         let dataVersion: Int
     }
 
-    /// Decides whether the band's tile may play at all. Owns the reads that change on
-    /// their own — Lume Pro and the accessibility autoplay setting — so they
-    /// never re-render the scroller.
     private struct EPGPreviewBand: View, Equatable {
         let target: EPGPreviewTarget?
         /// Compared through `target` and `dataVersion` instead: a channel's
@@ -128,7 +146,6 @@
         let playlistIDs: [UUID]
         let onFailure: () -> Void
 
-        @State private var premium = PremiumManager.shared
         @State private var autoplayAllowed = UIAccessibility.isVideoAutoplayEnabled
         /// Read here, never by the scroller, so changing it re-renders only
         /// the band; the grid below takes whatever height the band leaves.
@@ -149,8 +166,8 @@
                 && lhs.playlistIDs == rhs.playlistIDs
         }
 
-        static func isAvailable(mode: GuidePreviewMode, isPremium: Bool, autoplayAllowed: Bool) -> Bool {
-            mode.playsVideo && isPremium && autoplayAllowed
+        static func isAvailable(mode: GuidePreviewMode, autoplayAllowed: Bool) -> Bool {
+            mode.playsVideo && autoplayAllowed
         }
 
         var body: some View {
@@ -161,7 +178,7 @@
                 // view, so the settle task above keeps running.
                 if !mode.showsHero {
                     Color.clear.frame(height: 0)
-                } else if Self.isAvailable(mode: mode, isPremium: premium.isPremium, autoplayAllowed: autoplayAllowed) {
+                } else if Self.isAvailable(mode: mode, autoplayAllowed: autoplayAllowed) {
                     EPGPreviewBandContent(
                         target: target,
                         settledRow: settledRow,

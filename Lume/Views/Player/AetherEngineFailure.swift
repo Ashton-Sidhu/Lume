@@ -17,6 +17,8 @@ nonisolated enum AetherEngineFailure: String, EngineFailurePolicy {
     /// A live channel the engine could not revive (`liveSourceReset`): a lost
     /// source, not a fault. Retuned with a fresh load.
     case sourceEnded
+    /// The live player repeatedly stalled while the engine reconnected.
+    case liveReconnectLoop
     /// HTTP 401 / 403: an expired token, or a connection slot still held by a
     /// previous session.
     case unauthorized

@@ -1,3 +1,4 @@
+import OSLog
 import SwiftData
 import SwiftUI
 
@@ -30,6 +31,10 @@ import SwiftUI
         /// Gives up on startup sooner, so a switch to the next engine is prompt.
         var usesQuickStartupTimeout = false
         var onPlaybackFailed: (() -> Void)?
+        /// A live container failed for this channel inside the engine (a
+        /// reconnect loop, a failed start); the host's `LiveContainerRetry`
+        /// won't go back to it.
+        var onLiveContainerTried: ((LiveContainer) -> Void)?
         /// The viewer picked another stream from the overlay; the host swaps
         /// `media` in response.
         var onSelectMedia: ((PlayableMedia) -> Void)?
@@ -40,16 +45,25 @@ import SwiftUI
         /// A fresh URL when the provider refused the current one (Stalker).
         var refreshStreamURL: (() async -> URL?)?
 
-        @StateObject private var coordinator = AetherEngineCoordinator()
-        @State private var reconnector = PlaybackRetryController()
+        @StateObject var coordinator = AetherEngineCoordinator()
+        @State var isAdoptedSession = false
+        @State var reconnector = PlaybackRetryController()
         /// A reconnect waiting on `refreshStreamURL`; cancelled when the player
         /// goes away or the stream changes, so a late answer can't reopen it.
-        @State private var urlRefresh: Task<Void, Never>?
+        @State var urlRefresh: Task<Void, Never>?
+        @State var formatPreflight: Task<Void, Never>?
+        /// This channel already moved to its other container after a reconnect loop.
+        @State var switchedContainer = false
+        /// This channel already went back to the host's URL after Aether's own
+        /// container choice failed to start.
+        @State var returnedToHostMedia = false
+        /// Containers that already failed for this channel in this view.
+        @State var triedContainers: Set<LiveContainer> = []
         @State private var isControlsVisible = true
         /// Held here, not in the overlay: the overlay goes away when the
         /// controls auto-hide and would take the sheet with it.
         @State private var isSearchingSubtitles = false
-        @State private var loadFailed = false
+        @State var loadFailed = false
         @State private var isSeeking = false
         @State private var seekPosition: TimeInterval = 0
         @State private var hideTask: Task<Void, Never>?
@@ -141,17 +155,21 @@ import SwiftUI
             .hueFrameSource(coordinator, isPictureInPicture: coordinator.isPipActive)
             .onAppear {
                 wireCoordinator()
-                coordinator.startupTimeout = usesQuickStartupTimeout
-                    ? AetherEngineCoordinator.quickStartupTimeout
-                    : AetherEngineCoordinator.defaultStartupTimeout
                 clock.reset()
-                coordinator.configure(media: media)
+                if isAdoptedSession, coordinator.currentMedia?.id == media.id {
+                    isAdoptedSession = false
+                    coordinator.takeOverGuidePlayback()
+                    setStartupTimeout()
+                } else {
+                    openMedia(media, preflight: true)
+                }
                 scheduleHide()
             }
             .onDisappear {
                 hideTask?.cancel()
                 reconnector.cancel()
                 urlRefresh?.cancel()
+                formatPreflight?.cancel()
                 coordinator.tearDown()
             }
             .onChange(of: coordinator.isPlaying) { _, _ in
@@ -167,6 +185,7 @@ import SwiftUI
                 }
             }
             .onChange(of: media) { _, newMedia in
+                wireCoordinator()
                 isSeeking = false
                 seekPosition = 0
                 isPanelOpen = false
@@ -174,7 +193,9 @@ import SwiftUI
                 reconnector.reset()
                 urlRefresh?.cancel()
                 clock.reset()
-                coordinator.configure(media: newMedia)
+                // An in-place zap still holds the previous source until load.
+                // A separate probe there can exhaust a single-slot account.
+                openMedia(newMedia, preflight: false)
                 resetHideTimer()
             }
             .onChange(of: isControlsVisible) { _, visible in
@@ -213,38 +234,6 @@ import SwiftUI
             coordinator.onAudioCodecs = { codecs in
                 if codecs != clock.audioCodecs { clock.audioCodecs = codecs }
             }
-        }
-
-        // MARK: - Failures
-
-        /// Mid-stream drop: bounded backoff, then give up loudly.
-        private func reconnect(after failure: AetherEngineFailure) {
-            let showsFailure = reconnector.reconnect(
-                after: failure,
-                engine: "AetherEngine",
-                refreshStreamURL: refreshStreamURL,
-                holdURLRefresh: { urlRefresh = $0 },
-                reload: { coordinator.reload(replacingURL: $0) }
-            )
-            if showsFailure { showFailure() }
-        }
-
-        /// The stream never started: the next engine, or the failure overlay.
-        private func reportFailure(_ failure: AetherEngineFailure) {
-            guard !loadFailed else { return }
-            if failure.handsOffStartupFailure(
-                engine: "AetherEngine",
-                reportsStartupFailure: reportsStartupFailure,
-                hasStartedPlayback: coordinator.hasStartedPlayback
-            ) {
-                onPlaybackFailed?()
-                return
-            }
-            showFailure()
-        }
-
-        private func showFailure() {
-            withAnimation(.easeInOut(duration: 0.25)) { loadFailed = true }
         }
 
         // MARK: - Tap Catcher
@@ -459,7 +448,12 @@ import SwiftUI
         private func retryPlayback() {
             withAnimation(.easeInOut(duration: 0.25)) { loadFailed = false }
             reconnector.reset()
-            coordinator.reload()
+            if media.liveContainer != nil {
+                coordinator.tearDown()
+                openMedia(media, preflight: true)
+            } else {
+                coordinator.reload()
+            }
         }
     }
 

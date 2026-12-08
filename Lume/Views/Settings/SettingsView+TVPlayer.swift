@@ -2,7 +2,7 @@
 //  SettingsView+TVPlayer.swift
 //  Lume
 //
-//  The tvOS Player settings pane: the premium-gated playback toggles, audio
+//  The tvOS Player settings pane: the playback toggles, audio
 //  languages, subtitles, live-TV surfing, the stream caption, and under Advanced the
 //  Engines drill-in (priority list with reordering, per-engine options) and the
 //  external-player cycle. Split out of SettingsView to keep that file within the project's
@@ -31,36 +31,13 @@ import SwiftUI
             engineRaw = normalized.first?.rawValue ?? PlayerEngineKind.defaultValue.rawValue
         }
 
-        /// A Lume Pro switch: free users see it off with a crown, and Select
-        /// opens the paywall instead of changing the setting.
-        private func tvPremiumToggleRow(
-            _ title: LocalizedStringKey,
-            isOn value: Binding<Bool>,
-            feature: PremiumFeature
-        ) -> some View {
-            TVOptionToggleRow(
-                title: title,
-                isOn: Binding(
-                    get: { premium.isPremium && value.wrappedValue },
-                    set: { newValue in
-                        if premium.isPremium {
-                            value.wrappedValue = newValue
-                        } else {
-                            presentPaywall(feature)
-                        }
-                    }
-                ),
-                showsPremiumBadge: !premium.isPremium
-            )
-        }
-
         var tvPlayerDetail: some View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 8) {
                     TVSettingsSectionLabel("Playback")
-                    tvPremiumToggleRow("Autoplay Next Episode", isOn: $autoPlayNext, feature: .playbackControls)
-                    tvPremiumToggleRow("Show Next Episode Button", isOn: $showNextEpisodeButton, feature: .playbackControls)
-                    tvPremiumToggleRow("Show Skip Intro Button", isOn: $showSkipIntroButton, feature: .playbackControls)
+                    TVOptionToggleRow(title: "Autoplay Next Episode", isOn: $autoPlayNext)
+                    TVOptionToggleRow(title: "Show Next Episode Button", isOn: $showNextEpisodeButton)
+                    TVOptionToggleRow(title: "Show Skip Intro Button", isOn: $showSkipIntroButton)
                     TVSkipIntervalRow()
                 }
 

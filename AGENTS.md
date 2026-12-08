@@ -11,10 +11,12 @@ Lume is a native, multi-platform IPTV player (iOS 18+, macOS 15+, tvOS 18+, visi
 open Lume.xcodeproj   # pick scheme "Lume", any destination
 
 # CLI build (iOS Simulator)
+source Scripts/xcode-storage.sh
 xcodebuild build \
   -project Lume.xcodeproj -scheme Lume \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -clonedSourcePackagesDirPath ~/Library/Developer/Lume-SharedSPM
+  -clonedSourcePackagesDirPath "$LUME_SHARED_SPM" \
+  -packageCachePath "$LUME_PACKAGE_CACHE"
 ```
 
 The project injects API secrets from a repo-root `.env` file via `Scripts/inject-env.sh`. The file is gitignored; features degrade gracefully when it's absent.
@@ -24,7 +26,10 @@ The project injects API secrets from a repo-root `.env` file via `Scripts/inject
 Parallel builds (per platform, per worker, per worktree) each need their own
 `-derivedDataPath /tmp/lume-dd-<label>` — the project has several DerivedData
 dirs and a bare `xcodebuild` can install a stale app. **Always pair that with
-`-clonedSourcePackagesDirPath ~/Library/Developer/Lume-SharedSPM`.** Without it
+`-clonedSourcePackagesDirPath "$LUME_SHARED_SPM"` and
+`-packageCachePath "$LUME_PACKAGE_CACHE"`.** Load both paths with
+`source Scripts/xcode-storage.sh`. It uses `DevSSD/Xcode` when available and
+honors environment overrides. Without the shared checkout path,
 each private DerivedData re-clones the whole package graph — KSPlayer's FFmpeg
 xcframeworks plus VLCKit's 865 MB xcframework, **6.4 GB per build dir**; eight
 of them once filled `/tmp` with 65 GB. Sharing one clone dir also builds faster
@@ -47,7 +52,8 @@ Tests deploy to **iOS 26.4+ Simulator only** — never tvOS. Use an iPhone 17 Pr
 ```bash
 # Every invocation below takes the shared package clone — see "Private
 # DerivedData needs a shared package clone" above.
-SPM=(-clonedSourcePackagesDirPath ~/Library/Developer/Lume-SharedSPM)
+source Scripts/xcode-storage.sh
+SPM=(-clonedSourcePackagesDirPath "$LUME_SHARED_SPM" -packageCachePath "$LUME_PACKAGE_CACHE")
 
 # Full suite
 xcodebuild test -project Lume.xcodeproj -scheme Lume "${SPM[@]}" \
@@ -220,7 +226,7 @@ Three separate `ModelContainer`s:
 - `users/me` returns the user's API key in plain text — never log or export that body, nor keys, JWTs, passwords or playback URLs.
 
 ### Philips Hue light sync (tvOS only)
-- Lume Pro feature (`PremiumFeature.hueSync`), compiled for tvOS only. `HueSyncController.shared` drives one Hue Entertainment area. It pairs over CLIP v2 HTTPS (`hue-application-key`, the bridge's self-signed cert trusted through `HueTrustDelegate`) and streams HueStream v2 over DTLS 1.2 PSK (Network.framework, UDP 2100, suites 0x00A8 + 0x00A9) at ~50 Hz from a 20 ms tick.
+- Compiled for tvOS only. `HueSyncController.shared` drives one Hue Entertainment area. It pairs over CLIP v2 HTTPS (`hue-application-key`, the bridge's self-signed cert trusted through `HueTrustDelegate`) and streams HueStream v2 over DTLS 1.2 PSK (Network.framework, UDP 2100, suites 0x00A8 + 0x00A9) at ~50 Hz from a 20 ms tick.
 - Frames come from the engine through `HueFrameSource`: KSPlayer (KSMEPlayer pixel buffer, `HuePlayerItemTap` for KSAVPlayer), AetherEngine (the same `HuePlayerItemTap` on the bridge's `LumeAetherSession.nativePlayer`; its software path, which every interlaced live channel takes, through `displayedSoftwareFrame()` off the sample-buffer layer) and LumeEngine (`PlayerSession.videoSamples` / `VideoSampleTap`, engine-side). AVPlayer and VLC report `UnsupportedHueFrameSource`. Sources detach their tap and re-attach lazily on the next `latestFrame()`. Multiview routes the tile with the sound (`HueSourceRouter`).
 - **The bridge does not restore the lamps when a stream ends**; they keep the last streamed colour. Before `start`, Lume snapshots the area's lights and persists the snapshot (`hue.restoreSnapshot`). It restores and clears the snapshot on stop, and at launch if a crash left one behind. Streamed colours never reach the CLIP `light` resources (they keep reporting the pre-stream state), so restore always sends each light's whole captured state; never diff against what the bridge reports. A start the bridge refuses (area in use by another app) leaves the lamps and any leftover snapshot untouched. No retries.
 - `stop()` is for leaving the player (it drops the source). Backgrounding and intensity Off use `suspend()`, which keeps the source so the session can resume.

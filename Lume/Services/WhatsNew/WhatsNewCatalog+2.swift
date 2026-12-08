@@ -20,8 +20,7 @@ extension WhatsNewCatalog {
                         "whatsNew.2_8.chromecast.summary",
                         "Cast what you’re watching to a Chromecast."
                     ),
-                    platforms: [.iOS],
-                    isPro: true
+                    platforms: [.iOS]
                 ),
                 WhatsNewItem(
                     id: "2.8.keyboard",
@@ -177,8 +176,7 @@ extension WhatsNewCatalog {
                     summary: text(
                         "whatsNew.2_4.recording.summary",
                         "Record to your own recording server, and schedule programmes from the guide."
-                    ),
-                    isPro: true
+                    )
                 ),
                 WhatsNewItem(
                     id: "2.4.programme-menu",
@@ -215,8 +213,7 @@ extension WhatsNewCatalog {
                         "whatsNew.2_3.livePreview.summary",
                         "Keep watching the current channel while you browse the guide."
                     ),
-                    platforms: [.tvOS],
-                    isPro: true
+                    platforms: [.tvOS]
                 ),
                 WhatsNewItem(
                     id: "2.3.live-t-v-screen",
@@ -299,8 +296,7 @@ extension WhatsNewCatalog {
                     summary: text(
                         "whatsNew.2_1.moreSports.summary",
                         "Cricket and tennis join Sports, and Formula 1 sessions find their channel."
-                    ),
-                    isPro: true
+                    )
                 ),
                 WhatsNewItem(
                     id: "2.1.faster-start",
@@ -323,8 +319,7 @@ extension WhatsNewCatalog {
                     summary: text(
                         "whatsNew.2_0.sports.summary",
                         "Live and upcoming games, standings and results, each linked to the channel showing it."
-                    ),
-                    isPro: true
+                    )
                 ),
                 WhatsNewItem(
                     id: "2.0.media-servers",

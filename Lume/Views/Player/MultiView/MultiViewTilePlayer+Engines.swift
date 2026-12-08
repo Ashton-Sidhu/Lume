@@ -265,11 +265,13 @@ struct MultiViewReconnectingTile<Coordinator: MultiViewReconnectingCoordinator, 
     /// would ask for the same missing stream.
     var onStreamGone: () -> Void
     let sourceMedia: PlayableMedia
+    private let preflightsGuideHLS: Bool
     private let previewCoordinator: (Coordinator) -> PreviewPlayerHandle.EngineCoordinator
     private let surface: (Coordinator) -> Surface
 
     @StateObject private var coordinator: Coordinator
     @State private var reconnector = PlaybackRetryController()
+    @State private var formatPreflight: Task<Void, Never>?
 
     init(
         media: PlayableMedia,
@@ -281,6 +283,7 @@ struct MultiViewReconnectingTile<Coordinator: MultiViewReconnectingCoordinator, 
         onStreamGone: @escaping () -> Void,
         sourceMedia: PlayableMedia,
         coordinator: @autoclosure @escaping () -> Coordinator,
+        preflightsGuideHLS: Bool = false,
         previewCoordinator: @escaping (Coordinator) -> PreviewPlayerHandle.EngineCoordinator,
         @ViewBuilder surface: @escaping (Coordinator) -> Surface
     ) {
@@ -292,6 +295,7 @@ struct MultiViewReconnectingTile<Coordinator: MultiViewReconnectingCoordinator, 
         self.onPlaybackFailed = onPlaybackFailed
         self.onStreamGone = onStreamGone
         self.sourceMedia = sourceMedia
+        self.preflightsGuideHLS = preflightsGuideHLS
         self.previewCoordinator = previewCoordinator
         self.surface = surface
         _coordinator = StateObject(wrappedValue: coordinator())
@@ -308,17 +312,50 @@ struct MultiViewReconnectingTile<Coordinator: MultiViewReconnectingCoordinator, 
                 coordinator.startupTimeout = usesQuickStartupTimeout
                     ? MultiViewTilePlayer.fallbackStartupTimeout
                     : MultiViewTilePlayer.startupTimeout
-                reconnector.bindTile(coordinator, onPlaybackFailed: onPlaybackFailed, onStreamGone: onStreamGone)
-                coordinator.configure(media: media)
+                reconnector.bindTile(
+                    coordinator,
+                    ownsSession: { role.ownsSession },
+                    onPlaybackFailed: onPlaybackFailed,
+                    onStreamGone: onStreamGone
+                )
+                startPlayback()
             }
-            .onDisappear { reconnector.cancel() }
+            .onDisappear { cancelPreviewWork() }
+            .onChange(of: role.ownsSession) { _, ownsSession in
+                if !ownsSession { cancelPreviewWork() }
+            }
             .previewHandoff(role, media: sourceMedia, resolved: media, coordinator: previewCoordinator(coordinator))
-            .onChange(of: isMuted) { _, muted in coordinator.isMuted = muted }
-            .onChange(of: coordinator.hasStartedPlayback) { _, started in
-                if started {
-                    onPlaybackStarted()
-                }
+            .onChange(of: isMuted) { _, muted in
+                if role.ownsSession { coordinator.isMuted = muted }
             }
+            .onChange(of: coordinator.hasStartedPlayback) { _, started in
+                guard started, role.ownsSession else { return }
+                role.previewHandle?.markStarted()
+                onPlaybackStarted()
+            }
+    }
+
+    private func startPlayback() {
+        guard preflightsGuideHLS, role.previewHandle != nil, media.liveContainer != nil else {
+            coordinator.configure(media: media)
+            return
+        }
+        formatPreflight = Task {
+            let startup = await LiveContainerPreflight.startup(for: media)
+            guard !Task.isCancelled, role.ownsSession else { return }
+            #if !os(visionOS)
+                if let aether = coordinator as? AetherEngineCoordinator {
+                    aether.playsFiniteLiveHLS = startup?.playsFiniteHLS ?? false
+                    aether.prefersNativeLiveHLS = startup?.playsFiniteHLS ?? false
+                }
+            #endif
+            coordinator.configure(media: startup?.media ?? media)
+        }
+    }
+
+    private func cancelPreviewWork() {
+        formatPreflight?.cancel()
+        reconnector.cancel()
     }
 }
 
@@ -349,21 +386,23 @@ private extension PlaybackRetryController {
     /// hands the tile over.
     func bindTile(
         _ coordinator: some MultiViewReconnectingCoordinator,
+        ownsSession: @escaping () -> Bool,
         onPlaybackFailed: @escaping () -> Void,
         onStreamGone: @escaping () -> Void
     ) {
         coordinator.onPlaybackFailure = { failure in
-            failure.givesUpWithoutReconnect ? onStreamGone() : onPlaybackFailed()
+            guard ownsSession() else { return }
+            if failure.givesUpWithoutReconnect { onStreamGone() } else { onPlaybackFailed() }
         }
         coordinator.onStalled = { [weak self, weak coordinator] failure in
-            guard let self else { return }
+            guard let self, ownsSession() else { return }
             guard !failure.givesUpWithoutReconnect else {
                 cancel()
                 onStreamGone()
                 return
             }
             scheduleRetry(pace: failure.reconnectPace) {
-                coordinator?.reload(replacingURL: nil)
+                if ownsSession() { coordinator?.reload(replacingURL: nil) }
             }
             // A failed reconnect no longer lands on the startup-failure path,
             // so a spent budget hands over here instead.

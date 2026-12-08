@@ -45,7 +45,7 @@
                 items.append(TVSidebarRailItem(
                     id: TVCategoryRailRecordingsEntry.id,
                     title: Text("Recordings"),
-                    icon: recordings.isLocked ? "crown" : "recordingtape",
+                    icon: "recordingtape",
                     action: recordings.onActivate
                 ))
             }
@@ -72,14 +72,10 @@
         }
     }
 
-    /// The Recordings row under the virtual collections, shown while a
-    /// recording server is paired and Settings › Live TV lists it in the rail.
-    /// Locked (no Lume Pro) it carries the crown.
     struct TVCategoryRailRecordingsEntry {
         static let id = "lume.liveSection.recordings"
 
         let isSelected: Bool
-        let isLocked: Bool
         let onActivate: () -> Void
     }
 #endif

@@ -14,9 +14,6 @@
 
     struct TVTraktIntegrationView: View {
         @State private var trakt = TraktService.shared
-        /// Trakt is a Premium feature.
-        @State private var premium = PremiumManager.shared
-        @State private var showPaywall = false
         @Environment(\.modelContext) private var modelContext
 
         var body: some View {
@@ -31,7 +28,6 @@
                     connect
                 }
             }
-            .paywall(isPresented: $showPaywall, highlight: .watchSync)
         }
 
         private var connect: some View {
@@ -42,14 +38,10 @@
                     .padding(.horizontal, TVSettingsMetrics.rowHPadding)
 
                 Button {
-                    if premium.isPremium {
-                        trakt.connect()
-                    } else {
-                        showPaywall = true
-                    }
+                    trakt.connect()
                 } label: {
                     HStack(spacing: 16) {
-                        Image(systemName: premium.isPremium ? "link" : "crown")
+                        Image(systemName: "link")
                             .font(.system(size: 22, weight: .medium))
                         Text("Connect Trakt Account")
                         Spacer(minLength: 0)

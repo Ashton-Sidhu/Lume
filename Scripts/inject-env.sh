@@ -13,6 +13,8 @@
 
 set -eu
 
+[ "${LUME_INJECT_ENV:-YES}" != NO ] || exit 0
+
 ENV_FILE="${SRCROOT}/.env"
 PLIST="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
 

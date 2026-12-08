@@ -124,14 +124,14 @@ struct TitleGroupBridgeEndToEndTests {
 
         for movie in movies {
             let sources = VODSourceResolver.sources(
-                for: movie, scope: world.scope, isPremium: true, in: context, preferredLanguages: []
+                for: movie, scope: world.scope, in: context, preferredLanguages: []
             )
             #expect(sources.count == 2, "\(movie.name)")
             #expect(Set(sources.map(\.playlistID)) == [world.xtream.id, world.m3u.id])
         }
         for show in series {
             let sources = VODSourceResolver.sources(
-                for: show, scope: world.scope, isPremium: true, in: context, preferredLanguages: []
+                for: show, scope: world.scope, in: context, preferredLanguages: []
             )
             #expect(sources.count == 2, "\(show.name)")
         }

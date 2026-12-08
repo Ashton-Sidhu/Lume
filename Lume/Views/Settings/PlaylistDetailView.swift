@@ -15,14 +15,6 @@ struct PlaylistDetailView: View {
     /// Combined selection — decides between "Sync due" and "Syncs when
     /// selected": auto-sync only refreshes the playlists on screen.
     @Environment(\.catalogScope) private var catalogScope
-    /// Every playlist, for the free plan's lock (only the oldest is unlocked).
-    @Query private var playlists: [Playlist]
-
-    /// This playlist's sync condition, shared by the Status row and the
-    /// `Last Synced` line below it so the two can never disagree.
-    ///
-    /// Not `private`: the tvOS pane in PlaylistDetailView+TV (separate file)
-    /// renders the same two rows from it.
     var syncState: PlaylistSyncState {
         PlaylistSyncState.resolve(
             syncEnabled: playlist.syncEnabled,
@@ -48,35 +40,15 @@ struct PlaylistDetailView: View {
     @State var editMacAddress = ""
     @State var showDeleteConfirmation = false
     @State var showSync = false
-    @State var showPaywall = false
 
-    /// Locked by the free plan (see `[Playlist].isLocked`): a sync would fetch
-    /// a catalog nothing can show, so Sync Now opens the paywall instead.
-    var isLocked: Bool {
-        playlists.isLocked(playlist)
-    }
-
-    /// The Status line. The plan's lock outranks every sync state — none of
-    /// them can change while it holds.
     var statusLabel: LocalizedStringResource {
-        isLocked
-            ? LocalizedStringResource(
-                "playlist.status.locked",
-                defaultValue: "Requires Lume Pro",
-                comment: "Status of a playlist the free plan can't use: it includes only the first playlist added."
-            )
-            : syncState.statusLabel
+        syncState.statusLabel
     }
 
-    /// Sync Now and Download Full Catalog, or the paywall for a locked
-    /// playlist. The sync starts behind the app; the sheet only reports it.
+    /// Starts the sync and shows its progress.
     func requestSync(full: Bool = false) {
-        if isLocked {
-            showPaywall = true
-        } else {
-            autoSyncQueue?.sync(playlist, full: full, context: modelContext)
-            showSync = true
-        }
+        autoSyncQueue?.sync(playlist, full: full, context: modelContext)
+        showSync = true
     }
 
     var isM3U: Bool {
@@ -191,7 +163,6 @@ struct PlaylistDetailView: View {
                 .sheet(isPresented: $showSync) {
                     SyncActivityView()
                 }
-                .paywall(isPresented: $showPaywall, highlight: .multiplePlaylists)
         }
     #endif
 

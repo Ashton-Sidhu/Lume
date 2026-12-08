@@ -41,12 +41,11 @@ nonisolated enum VODSourceResolver {
         for row: Row,
         scope: CatalogScope,
         restriction: ContentRestriction = ContentRestriction(),
-        isPremium: Bool,
         playlists: [Playlist]? = nil,
         in context: ModelContext,
         preferredLanguages: [String] = PlayerLanguageOptions.load().preferredAudioLanguages
     ) -> [VODSourceOption] {
-        let viewer = Viewer(scope: scope, restriction: restriction, isPremium: isPremium, preferredLanguages: preferredLanguages)
+        let viewer = Viewer(scope: scope, restriction: restriction, preferredLanguages: preferredLanguages)
         let installed = playlists ?? (try? context.fetch(FetchDescriptor<Playlist>())) ?? []
         return options(
             current: row,
@@ -64,7 +63,6 @@ private nonisolated extension VODSourceResolver {
     struct Viewer {
         let scope: CatalogScope
         let restriction: ContentRestriction
-        let isPremium: Bool
         let preferredLanguages: [String]
     }
 
@@ -88,8 +86,7 @@ private nonisolated extension VODSourceResolver {
         for viewer: Viewer,
         in context: ModelContext
     ) -> [VODSourceOption] {
-        let unlocked = playlists.unlocked(premium: viewer.isPremium)
-        let byID = Dictionary(unlocked.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let byID = Dictionary(playlists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let currentOwner = PlaylistOwner.declaredOwner(of: current.id)
         let members = viewer.scope.members(for: tab)
 

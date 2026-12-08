@@ -78,8 +78,6 @@ struct LiveTVView: View {
         /// when it was started from a channel rather than the toolbar.
         @State private var multiViewLaunch: MultiViewLaunch?
     #endif
-    @State private var showingPaywall = false
-    @State private var premium = PremiumManager.shared
 
     @AppStorage(SortStorageKey.liveCategories) private var categorySortRaw: String = CategorySortOption.playlist.rawValue
     @AppStorage(SortStorageKey.liveContent) private var contentSortRaw: String = ContentSortOption.playlist.rawValue
@@ -108,7 +106,12 @@ struct LiveTVView: View {
                     sort: contentSort,
                     onPlay: { playChannel($0, scope: section.scope) },
                     onPlayCatchup: { playCatchup($0, cell: $1) },
-                    onStartMultiView: { startMultiView(with: $0) }
+                    onStartMultiView: { startMultiView(with: $0) },
+                    preview: EPGGuidePreviewInputs(
+                        media: { [playlists] stream in
+                            PlayableMedia.from(stream: stream, ownedByOneOf: playlists)
+                        }
+                    )
                 )
             } else {
                 channelList(for: section)
@@ -203,7 +206,6 @@ struct LiveTVView: View {
                 MultiViewScreen(seed: launch.seed)
             }
             #endif
-            .paywall(isPresented: $showingPaywall, highlight: .multiView)
             .recordActionFlow(observesWhileVisible: false)
         }
     }
@@ -409,13 +411,9 @@ struct LiveTVView: View {
         openMultiView(seed: [media])
     }
 
-    /// Opens Multi-View, or the paywall when the viewer isn't on Lume Pro.
     private func openMultiView(seed: [PlayableMedia] = []) {
-        guard premium.isPremium else {
-            showingPaywall = true
-            return
-        }
         #if os(macOS)
+            MacGuideChannelWarmup.shared.stop()
             // The window is a singleton, so it cannot be built around a launch:
             // hand the channels over and let the grid adopt them on appear.
             MultiViewLaunchQueue.shared.pending = seed
@@ -429,6 +427,11 @@ struct LiveTVView: View {
     }
 
     private func present(_ media: PlayableMedia) {
+        #if os(macOS)
+            if ExternalPlayback.target(for: media) != nil {
+                MacGuideChannelWarmup.shared.stop()
+            }
+        #endif
         if ExternalPlayback.open(media) {
             #if os(tvOS)
                 guidePreview.stopForExternalPlayback()

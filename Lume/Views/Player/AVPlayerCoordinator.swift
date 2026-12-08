@@ -222,7 +222,7 @@ final class AVPlayerCoordinator: NSObject, ObservableObject {
         else { return false }
         self.currentMedia = media
         isLive = media.isLive
-        beginStartupTracking(isLive: media.isLive)
+        beginStartupTracking(isLive: media.isLive, liveContainer: media.liveContainerChoice)
         let duration = item.duration.seconds
         if duration.isFinite, duration > 0 {
             onDuration?(duration)
@@ -250,7 +250,7 @@ final class AVPlayerCoordinator: NSObject, ObservableObject {
         isBuffering = true
         hasStartedPlayback = false
         didReportFailure = false
-        beginStartupTracking(isLive: media.isLive)
+        beginStartupTracking(isLive: media.isLive, liveContainer: media.liveContainerChoice)
 
         let asset = if let headers = media.httpHeaders, !headers.isEmpty {
             AVURLAsset(url: media.url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
@@ -271,8 +271,8 @@ final class AVPlayerCoordinator: NSObject, ObservableObject {
         player.playImmediately(atRate: selectedRate)
     }
 
-    private func beginStartupTracking(isLive: Bool) {
-        PlaybackQoE.shared.beginStartup(engine: .avPlayer, isLive: isLive)
+    private func beginStartupTracking(isLive: Bool, liveContainer: LiveContainerChoice?) {
+        PlaybackQoE.shared.beginStartup(engine: .avPlayer, isLive: isLive, liveContainer: liveContainer)
         if hasStartedPlayback {
             PlaybackQoE.shared.noteFirstFrame()
         } else {

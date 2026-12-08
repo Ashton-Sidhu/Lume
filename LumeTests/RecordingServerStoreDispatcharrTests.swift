@@ -25,7 +25,7 @@ struct RecordingServerStoreDispatcharrTests {
         let backend: StubRecordingServerBackend
     }
 
-    private func paired(unlocked: Bool = true) throws -> Harness {
+    private func paired() throws -> Harness {
         let container = try makeProfileTestContainer()
         let configService = RecordingServerConfigService()
         configService.configure(container: container)
@@ -46,7 +46,6 @@ struct RecordingServerStoreDispatcharrTests {
         let store = RecordingServerStore(
             configService: configService,
             makeBackend: { _ in backend },
-            isFeatureUnlocked: { _ in unlocked },
             now: { [now] in now }
         )
         return Harness(store: store, backend: backend)

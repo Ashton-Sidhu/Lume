@@ -36,7 +36,6 @@
         private var showsRecentlyWatched = LiveTVRailSettings.showsRecentlyWatchedDefault
         @AppStorage(PlaylistSelectionStore.key) private var storedSelection: String = ""
 
-        @State private var premium = PremiumManager.shared
         @State private var playlists: [Playlist] = []
         @State private var source: MultiViewPickerSource?
         @State private var sectionGroups: [LiveTVSectionGroup] = []
@@ -56,7 +55,7 @@
         }
 
         private var catalogScope: CatalogScope? {
-            playlists.multiViewScope(for: source, isPremium: premium.isPremium)
+            playlists.multiViewScope(for: source)
         }
 
         private var sections: [LiveTVSection] {
@@ -135,7 +134,7 @@
 
         @ViewBuilder
         private var playlistRows: some View {
-            if let combined = playlists.multiViewCombinedScope(isPremium: premium.isPremium) {
+            if let combined = playlists.multiViewCombinedScope() {
                 Button {
                     select(.combined)
                 } label: {
@@ -270,7 +269,7 @@
         private func loadPlaylists() {
             playlists = (try? modelContext.fetch(FetchDescriptor<Playlist>())) ?? []
             if source == nil {
-                source = MultiViewPickerSource(playlists.scope(for: storedSelection, isPremium: premium.isPremium))
+                source = MultiViewPickerSource(playlists.scope(for: storedSelection))
             }
             loadSections()
             // Land focus on the categories rail once the lazy rows exist, or on

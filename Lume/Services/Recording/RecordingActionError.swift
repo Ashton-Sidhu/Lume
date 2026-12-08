@@ -10,8 +10,6 @@
 import Foundation
 
 nonisolated enum RecordingActionError: LocalizedError, Equatable {
-    /// Lume Pro is required for every recording-server action.
-    case premiumRequired
     case notPaired
     /// This playlist kind can't hand a recording server a standalone stream URL.
     case unsupportedSource
@@ -27,8 +25,6 @@ nonisolated enum RecordingActionError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .premiumRequired:
-            String(localized: "Recording requires Lume Pro.")
         case .notPaired:
             String(localized: "Pair a recording server in Settings to record live TV.")
         case .unsupportedSource:
@@ -49,7 +45,6 @@ nonisolated enum RecordingActionError: LocalizedError, Equatable {
     /// Safe for `privacy: .public`: case names only, never a URL or token.
     var logDescription: String {
         switch self {
-        case .premiumRequired: "premium required"
         case .notPaired: "no paired server"
         case .unsupportedSource: "unsupported source type"
         case .scheduleUnsupported: "source type can't schedule"

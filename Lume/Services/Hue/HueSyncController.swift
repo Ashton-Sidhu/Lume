@@ -167,12 +167,11 @@ final class HueSyncController {
             && HueCredentialStore(defaults: dependencies.defaults).hasPairing
     }
 
-    /// Opens a session for the registered source when Lume Pro, the saved
+    /// Opens a session for the registered source when the saved
     /// setting and a configured area allow it, at the saved level.
     func startIfEligible(reduceMotion: Bool) {
         let defaults = dependencies.defaults
         guard !LumeApp.isTestOrPreviewHost,
-              PremiumManager.shared.isPremium,
               PlayerSettings.Hue.isEnabled(in: defaults),
               isConfigured
         else { return }

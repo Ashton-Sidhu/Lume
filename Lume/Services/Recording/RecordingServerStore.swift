@@ -51,7 +51,6 @@ final class RecordingServerStore {
 
     @ObservationIgnored let configService: RecordingServerConfigService
     @ObservationIgnored let makeBackend: BackendFactory
-    @ObservationIgnored private let isFeatureUnlocked: @MainActor (PremiumFeature) -> Bool
     @ObservationIgnored let resolveStalkerLink: StalkerLinkResolver
     @ObservationIgnored let now: () -> Date
     @ObservationIgnored private let pendingPollInterval: Duration
@@ -68,7 +67,6 @@ final class RecordingServerStore {
     init(
         configService: RecordingServerConfigService? = nil,
         makeBackend: @escaping BackendFactory = { $0.makeBackend() },
-        isFeatureUnlocked: (@MainActor (PremiumFeature) -> Bool)? = nil,
         resolveStalkerLink: @escaping StalkerLinkResolver = StalkerStreamResolver.portalLinkResolver,
         now: @escaping () -> Date = Date.init,
         pendingPollInterval: Duration = .seconds(10),
@@ -80,7 +78,6 @@ final class RecordingServerStore {
         // arguments are evaluated in the caller's isolation.
         self.configService = configService ?? .shared
         self.makeBackend = makeBackend
-        self.isFeatureUnlocked = isFeatureUnlocked ?? { _ in PremiumManager.shared.isPremium }
         self.resolveStalkerLink = resolveStalkerLink
         self.now = now
         self.pendingPollInterval = pendingPollInterval
@@ -95,13 +92,9 @@ final class RecordingServerStore {
         configService.isPaired
     }
 
-    /// The paired server, whether or not Lume Pro is active.
+    /// The paired server.
     var pairedEndpoint: RecordingServerEndpoint? {
         configService.activeServer?.endpoint
-    }
-
-    var isUnlocked: Bool {
-        isFeatureUnlocked(.recordingServer)
     }
 
     var isPolling: Bool {
@@ -278,8 +271,7 @@ final class RecordingServerStore {
         }
     }
 
-    /// Re-reads the recordings from the active server. Not paired or not
-    /// unlocked clears the mirrored state instead.
+    /// Re-reads the recordings from the active server, or clears them when unpaired.
     private func reload() async {
         guard let endpoint = prepareEndpoint() else { return }
         let backend = makeBackend(endpoint)
@@ -309,9 +301,9 @@ final class RecordingServerStore {
     }
 
     /// The active server's endpoint, resetting the mirrored state when it
-    /// isn't the one loaded; `nil` when not paired or not unlocked.
+    /// isn't the one loaded; `nil` when no server is paired.
     private func prepareEndpoint() -> RecordingServerEndpoint? {
-        guard isUnlocked, let endpoint = configService.activeServer?.endpoint else {
+        guard let endpoint = configService.activeServer?.endpoint else {
             resetMirroredState()
             return nil
         }
@@ -384,7 +376,6 @@ final class RecordingServerStore {
     // MARK: - Helpers
 
     func activeEndpoint() throws(RecordingActionError) -> RecordingServerEndpoint {
-        guard isUnlocked else { throw .premiumRequired }
         guard let endpoint = configService.activeServer?.endpoint else { throw .notPaired }
         return endpoint
     }

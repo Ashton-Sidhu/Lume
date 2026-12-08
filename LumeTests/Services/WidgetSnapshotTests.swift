@@ -228,15 +228,9 @@ struct WidgetSnapshotExporterTests {
         try context.save()
 
         let combined = WidgetSnapshotExporter.makeSnapshot(
-            container: container, storedPlaylistID: PlaylistSelectionStore.combined, isChildProfile: false, isPremium: true
+            container: container, storedPlaylistID: PlaylistSelectionStore.combined, isChildProfile: false
         )
         #expect(combined.favorites.map(\.title) == ["Show", "Favorite Movie", "News 24", "Other Movie"])
-
-        // Without Pro, Combined falls back to the priority-1 member, as the app does.
-        let lapsed = WidgetSnapshotExporter.makeSnapshot(
-            container: container, storedPlaylistID: PlaylistSelectionStore.combined, isChildProfile: false, isPremium: false
-        )
-        #expect(lapsed.favorites.map(\.title) == ["Show", "Favorite Movie", "News 24"])
     }
 
     @Test func `on now carries the current and next programme`() throws {
@@ -366,19 +360,16 @@ struct WidgetLinkResolverTests {
         _ link: DeepLink,
         _ container: ModelContainer,
         child: Bool = false,
-        restricted: Set<String> = [],
-        isPremium: Bool = true
+        restricted: Set<String> = []
     ) -> WidgetLinkResolver.Target? {
         WidgetLinkResolver.resolve(
             link,
             in: container.mainContext,
-            restriction: ContentRestriction(isActive: child, restrictedCategoryIDs: restricted),
-            isPremium: isPremium
+            restriction: ContentRestriction(isActive: child, restrictedCategoryIDs: restricted)
         )
     }
 
-    /// A second, newer playlist with one of each kind of content — the one the
-    /// free plan locks.
+    /// A second, newer playlist with one of each kind of content.
     private func seedNewerPlaylist(after first: Playlist, in container: ModelContainer) throws -> String {
         let context = container.mainContext
         let newer = Playlist(name: "Newer", serverURL: "http://example.org", username: "u", password: "p")
@@ -435,8 +426,7 @@ struct WidgetLinkResolverTests {
         #expect(resolve(.playLive(id: "\(playlist.id.uuidString)-l1"), container) == nil)
     }
 
-    @Test func `without Pro links into a playlist past the first resolve to nothing`() throws {
-        // A snapshot written while Pro was active can still point there.
+    @Test func `widget links resolve to items from a secondary playlist`() throws {
         let (container, playlist) = try seed()
         let prefix = try seedNewerPlaylist(after: playlist, in: container)
         let links: [DeepLink] = [
@@ -448,10 +438,9 @@ struct WidgetLinkResolverTests {
         ]
 
         for link in links {
-            #expect(resolve(link, container, isPremium: true) != nil, "\(link)")
-            #expect(resolve(link, container, isPremium: false) == nil, "\(link)")
+            #expect(resolve(link, container) != nil, "\(link)")
         }
-        #expect(resolve(.playMovie(id: "\(playlist.id.uuidString)-m1"), container, isPremium: false) != nil)
+        #expect(resolve(.playMovie(id: "\(playlist.id.uuidString)-m1"), container) != nil)
     }
 
     @Test func `an unknown id resolves to nothing`() throws {

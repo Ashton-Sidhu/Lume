@@ -53,7 +53,6 @@ struct VODSourceResolverTests {
         _ movie: Movie,
         scope: CatalogScope,
         restriction: ContentRestriction = ContentRestriction(),
-        isPremium: Bool = true,
         languages: [String] = [],
         in context: ModelContext
     ) -> [VODSourceOption] {
@@ -61,7 +60,6 @@ struct VODSourceResolverTests {
             for: movie,
             scope: scope,
             restriction: restriction,
-            isPremium: isPremium,
             in: context,
             preferredLanguages: languages
         )
@@ -100,7 +98,6 @@ struct VODSourceResolverTests {
         let sources = VODSourceResolver.sources(
             for: current,
             scope: combined(playlistA, playlistB),
-            isPremium: true,
             in: context,
             preferredLanguages: []
         )
@@ -136,21 +133,6 @@ struct VODSourceResolverTests {
 
         let sources = movieSources(current, scope: .isolated(playlist.id), in: context)
         #expect(sources.map(\.rowID) == [current.id])
-    }
-
-    @Test func `without Pro copies on locked playlists are hidden, the free playlist's kept`() throws {
-        let container = try makeTestContainer()
-        let context = container.mainContext
-        let free = makePlaylist(name: "Provider A", addedAt: 1_700_000_000, in: context)
-        let locked = makePlaylist(name: "Provider B", addedAt: 1_700_000_001, in: context)
-
-        let current = makeMovie(free, 1, tmdbId: 42, in: context)
-        let sameList = makeMovie(free, 2, tmdbId: 42, in: context)
-        _ = makeMovie(locked, 3, tmdbId: 42, in: context)
-        try context.save()
-
-        let sources = movieSources(current, scope: combined(free, locked), isPremium: false, in: context)
-        #expect(sources.map(\.rowID) == [current.id, sameList.id])
     }
 
     @Test func `copies in a hidden or restricted category are hidden`() throws {

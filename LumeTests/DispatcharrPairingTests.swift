@@ -82,7 +82,6 @@ struct DispatcharrPairingTests {
                     )
                 }
             },
-            isFeatureUnlocked: { _ in true },
             now: { Self.fixtureNow }
         )
         return Harness(

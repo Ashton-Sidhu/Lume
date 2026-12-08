@@ -18,13 +18,7 @@ struct SearchView: View {
     #if os(macOS)
         @Environment(\.openWindow) private var openWindow
     #endif
-    @Query private var allPlaylists: [Playlist]
-
-    /// The playlists search may reach. Without Pro that is the free one only,
-    /// so "Search All Playlists" never surfaces a locked playlist's catalog.
-    private var playlists: [Playlist] {
-        allPlaylists.unlocked()
-    }
+    @Query private var playlists: [Playlist]
 
     @AppStorage(SearchSettings.searchAllPlaylistsKey)
     private var searchAllPlaylists = SearchSettings.searchAllPlaylistsDefault

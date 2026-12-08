@@ -18,8 +18,6 @@ struct HueLocalizationTests {
         "player.hue.title",
         "player.hue.unavailable.content",
         "player.hue.unavailable.engine",
-        "premium.hueSync.subtitle",
-        "premium.hueSync.title",
         "settings.hue.address.connect",
         "settings.hue.address.enter",
         "settings.hue.address.footer",
@@ -77,9 +75,7 @@ struct HueLocalizationTests {
 
     /// Keys whose English names the brand, which stays untranslated.
     static let brandKeys = [
-        "player.hue.title",
-        "premium.hueSync.subtitle",
-        "premium.hueSync.title"
+        "player.hue.title"
     ]
 
     /// Keys whose value carries the example bridge address verbatim.
@@ -97,7 +93,7 @@ struct HueLocalizationTests {
 
     @Test func `the catalog has no Hue key the suite doesn't cover`() throws {
         let catalog = try StringCatalog.localizable()
-        let prefixes = ["settings.hue.", "player.hue.", "premium.hueSync."]
+        let prefixes = ["settings.hue.", "player.hue."]
         let catalogKeys = catalog.keys.filter { key in prefixes.contains { key.hasPrefix($0) } }
         #expect(Set(catalogKeys) == Set(Self.newKeys))
     }

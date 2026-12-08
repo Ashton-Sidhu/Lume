@@ -9,9 +9,7 @@
 //  Discovery runs only while the sheet is open, so the local-network prompt
 //  comes with the first tap on the Cast button and never at launch.
 //
-//  Chromecast is Lume Pro; AirPlay is free. A free user's receiver rows open
-//  the paywall instead of connecting, and the AirPlay row always works. When
-//  the stream on screen can't be cast, the receiver rows are disabled and the
+//  When the stream on screen can't be cast, the receiver rows are disabled and the
 //  resolver's reason says why; when its audio likely won't play there, a
 //  footer warns but casting stays possible.
 //
@@ -24,8 +22,6 @@
 
         @Environment(\.dismiss) private var dismiss
         @State private var cast = CastService.shared
-        @State private var premium = PremiumManager.shared
-        @State private var showsPaywall = false
         @State private var searchTimedOut = false
 
         var body: some View {
@@ -43,7 +39,6 @@
                 }
             }
             .presentationDetents([.medium, .large])
-            .paywall(isPresented: $showsPaywall, highlight: .chromecast)
             .onAppear { cast.startDiscovery() }
             .onDisappear { cast.stopDiscovery() }
             .task {
@@ -138,7 +133,6 @@
             }
         }
 
-        /// A Chromecast row: Pro runs `action`, everyone else gets the paywall.
         private func receiverRow(
             name: String,
             detail: String?,
@@ -146,11 +140,7 @@
             action: @escaping () -> Void
         ) -> some View {
             Button {
-                if premium.isPremium {
-                    action()
-                } else {
-                    showsPaywall = true
-                }
+                action()
             } label: {
                 HStack {
                     Label {
@@ -166,9 +156,6 @@
                         Image(systemName: systemImage)
                     }
                     Spacer()
-                    if !premium.isPremium {
-                        PremiumBadge()
-                    }
                 }
             }
         }

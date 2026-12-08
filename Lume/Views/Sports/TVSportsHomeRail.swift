@@ -15,12 +15,11 @@ import SwiftUI
     /// crest-only `TVFixtureLogoCard`s for followed teams' fixtures first, then followed leagues'
     /// (today and the next week). Resolves to the viewer's channels in ONE shared
     /// off-main pass, never per card. Hidden when there is nothing to show, save
-    /// the onboarding card when nothing is followed and the paywall when locked.
+    /// the onboarding card when nothing is followed.
     struct TVSportsHomeRail: View {
         @Environment(\.modelContext) private var modelContext
         @Environment(\.contentRestriction) private var restriction
 
-        @State private var premium = PremiumManager.shared
         @State private var store = SportsStore.shared
         @State private var follows = SportsFollowService.shared
         @State private var epg = EPGSyncService.shared
@@ -28,7 +27,6 @@ import SwiftUI
         @State private var resolved: [String: [ResolvedChannel]] = [:]
         @State private var selectedFixture: SportsFixture?
         @State private var showManageTeams = false
-        @State private var showPaywall = false
 
         @State private var playingMedia: PlayableMedia?
         /// Playback queued behind the dismissing detail cover; see `watch`.
@@ -54,24 +52,17 @@ import SwiftUI
             .fullScreenCover(item: $playingMedia, onDismiss: reopenGame) { media in
                 FullScreenPlayerView(media: media)
             }
-            .paywall(isPresented: $showPaywall, highlight: .sportsHub)
             .onAppear(perform: warm)
             .onDisappear { SportsSyncService.shared.endLivePolling() }
         }
 
-        /// Premium-gated (the hub is a Lume Pro feature). Free users still see a
-        /// crown-badged locked row; premium users see the onboarding card when
-        /// nothing is followed, otherwise the rail only when it has fixtures.
         private var shouldShow: Bool {
-            guard premium.isPremium else { return true }
-            return follows.follows.isEmpty || !railFixtures.isEmpty
+            follows.follows.isEmpty || !railFixtures.isEmpty
         }
 
         @ViewBuilder
         private var content: some View {
-            if !premium.isPremium {
-                lockedRow
-            } else if follows.follows.isEmpty {
+            if follows.follows.isEmpty {
                 onboardingRow
             } else {
                 railRow
@@ -94,44 +85,6 @@ import SwiftUI
             }
             .focusSection()
             .task(id: resolveKey) { await runResolve() }
-        }
-
-        private var lockedRow: some View {
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                Button {
-                    showPaywall = true
-                } label: {
-                    HStack(spacing: 20) {
-                        Image(systemName: "sportscourt.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.white)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(PremiumFeature.sportsHub.title)
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(.white)
-                            Text(PremiumFeature.sportsHub.subtitle)
-                                .font(.callout)
-                                .foregroundStyle(.white.opacity(0.6))
-                                .lineLimit(2)
-                        }
-                        Spacer(minLength: 12)
-                        Image(systemName: "crown.fill")
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(.white.opacity(0.6))
-                            .accessibilityHidden(true)
-                    }
-                    .padding(28)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.white.opacity(0.08))
-                    )
-                }
-                .buttonStyle(TVCardButtonStyle(focusScale: 1.03))
-                .padding(.horizontal)
-            }
-            .focusSection()
         }
 
         private var onboardingRow: some View {
@@ -188,18 +141,15 @@ import SwiftUI
         /// missing or stale and joins the live poll (see `PhoneSportsHomeRail.warm`).
         private func warm() {
             SportsSyncService.shared.beginLivePolling()
-            guard premium.isPremium else { return }
             store.loadCached(leagueIds: displayLeagueIds)
             SportsSyncService.shared.refreshIfStale()
         }
 
         private var resolveKey: String {
-            guard premium.isPremium else { return "idle" }
-            return railFixtures.map(\.id).joined(separator: ",") + "|" + String(epg.isSyncing)
+            railFixtures.map(\.id).joined(separator: ",") + "|" + String(epg.isSyncing)
         }
 
         private func runResolve() async {
-            guard premium.isPremium else { return }
             let fixtures = railFixtures
             guard !fixtures.isEmpty else {
                 resolved = [:]

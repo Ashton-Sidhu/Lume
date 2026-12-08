@@ -86,7 +86,7 @@
                 .buttonStyle(TVPlayerRecordButtonStyle(isRecording: state.isRecording))
                 .focused(focus, equals: .record)
                 .accessibilityLabel(state.accessibilityLabel)
-                .observesRecordingServerWhileVisible(isActive: RecordingServerStore.shared.isUnlocked)
+                .observesRecordingServerWhileVisible(isActive: true)
             }
         }
     }

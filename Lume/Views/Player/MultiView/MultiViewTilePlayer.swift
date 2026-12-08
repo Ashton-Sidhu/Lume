@@ -73,6 +73,8 @@ struct MultiViewTilePlayer: View {
     /// Index into `enginePriority` of the engine driving this tile. Advanced when
     /// an engine can't start the stream.
     @State private var engineAttempt = 0
+    /// The one HLS ⇄ MPEG-TS retry a channel gets before the next engine.
+    @State private var liveContainerRetry = LiveContainerRetry()
     /// Bumped by the retry affordance to rebuild the engine from scratch.
     @State private var reloadToken = 0
     /// The Stalker-resolved stand-in for `media` — see `FullScreenPlayerView`.
@@ -119,6 +121,16 @@ struct MultiViewTilePlayer: View {
         engineAttempt + 1 < enginePriority.count
     }
 
+    private var hasLiveContainerRetry: Bool {
+        guard let displayMedia else { return false }
+        return liveContainerRetry.canRetry(displayMedia, on: engine)
+    }
+
+    /// An engine gives up on a slow start early while something is left to try.
+    private var usesQuickStartupTimeout: Bool {
+        hasFallbackEngine || hasLiveContainerRetry
+    }
+
     /// The stream to hand the engine — the resolved copy for a Stalker
     /// placeholder, gated on its identity matching the tile's current channel so
     /// a stale resolution never reaches the engine after a channel change.
@@ -133,7 +145,7 @@ struct MultiViewTilePlayer: View {
             Color.black
 
             if let displayMedia {
-                engineView(for: displayMedia)
+                engineView(for: liveContainerRetry.media(displayMedia, on: engine))
                     // The channel is part of the identity: switching channel has
                     // to tear the engine down and build a fresh one. Keyed on the
                     // engine alone, a switch reused the live engine view, which
@@ -141,7 +153,7 @@ struct MultiViewTilePlayer: View {
                     // `onAppear`, and only KSPlayer reloads on a URL change) and
                     // stranded the spinner, because the tile had already latched
                     // "playback started" for the outgoing channel.
-                    .id("\(engine.rawValue)-\(media.id)-\(reloadToken)")
+                    .id("\(engine.rawValue)-\(media.id)-\(reloadToken)-\(liveContainerRetry.generation)")
             }
 
             if loadFailed || resolveFailed {
@@ -176,7 +188,7 @@ struct MultiViewTilePlayer: View {
             MultiViewKSTile(
                 media: media,
                 isMuted: isMuted,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 role: role,
                 onPlaybackStarted: { isPlaying = true },
                 onPlaybackFailed: handleFailure,
@@ -186,7 +198,7 @@ struct MultiViewTilePlayer: View {
             MultiViewVLCTile(
                 media: media,
                 isMuted: isMuted,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 role: role,
                 onPlaybackStarted: { isPlaying = true },
                 onPlaybackFailed: handleFailure,
@@ -196,7 +208,7 @@ struct MultiViewTilePlayer: View {
             MultiViewAVTile(
                 media: media,
                 isMuted: isMuted,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 role: role,
                 onPlaybackStarted: { isPlaying = true },
                 onPlaybackFailed: handleFailure,
@@ -206,7 +218,7 @@ struct MultiViewTilePlayer: View {
             MultiViewReconnectingTile(
                 media: media,
                 isMuted: isMuted,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 role: role,
                 onPlaybackStarted: { isPlaying = true },
                 onPlaybackFailed: handleFailure,
@@ -229,15 +241,19 @@ struct MultiViewTilePlayer: View {
             MultiViewReconnectingTile(
                 media: media,
                 isMuted: isMuted,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 role: role,
                 onPlaybackStarted: { isPlaying = true },
                 onPlaybackFailed: handleFailure,
                 onStreamGone: giveUp,
                 sourceMedia: self.media,
                 coordinator: AetherEngineCoordinator(),
+                preflightsGuideHLS: true,
                 previewCoordinator: { .aether($0) },
-                surface: { AetherEngineVideoSurface(videoView: $0.videoView).hueFrameSource($0, role: role) }
+                surface: {
+                    AetherEngineVideoSurface(videoView: role.ownsSession ? $0.videoView : nil)
+                        .hueFrameSource($0, role: role)
+                }
             )
         #endif
     }
@@ -251,9 +267,15 @@ struct MultiViewTilePlayer: View {
         .padding()
     }
 
-    /// An engine couldn't open the stream: try the next one, or give up and show
-    /// the retry affordance once the list is exhausted.
+    /// An engine couldn't open the stream: retry a switchable channel in its
+    /// other container, then try the next engine, or give up and show the
+    /// retry affordance once the list is exhausted.
     private func handleFailure() {
+        if let displayMedia, let container = liveContainerRetry.retry(displayMedia, on: engine) {
+            let prefix = role.logPrefix
+            Logger.player.log("\(prefix, privacy: .public): \(engine.rawValue, privacy: .public) could not start the tile; retrying it as \(container.label, privacy: .public)")
+            return
+        }
         guard hasFallbackEngine else {
             loadFailed = true
             reportFailure()
@@ -279,6 +301,7 @@ struct MultiViewTilePlayer: View {
 
     private func retry() {
         engineAttempt = 0
+        liveContainerRetry = LiveContainerRetry()
         isPlaying = false
         loadFailed = false
         resolveFailed = false

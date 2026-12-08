@@ -21,13 +21,8 @@ struct WhatsNewItemRow: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(item.title)
-                        .font(.headline)
-                    if item.isPro {
-                        PremiumBadge()
-                    }
-                }
+                Text(item.title)
+                    .font(.headline)
                 Text(item.summary)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

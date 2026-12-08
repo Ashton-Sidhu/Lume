@@ -14,8 +14,8 @@
 import SwiftData
 import SwiftUI
 
-/// The tvOS Guide's live preview inputs — see `EPGGridScroller+Preview.swift`.
-/// The defaults leave the preview off, as every other platform has it.
+/// The Guide's inputs for the tvOS preview and the Mac channel warm-up.
+/// Defaults leave playback off in previews and other guide hosts.
 struct EPGGuidePreviewInputs {
     var media: (LiveStream) -> PlayableMedia? = { _ in nil }
     /// The playlists the guide shows: the one selected, or every Combined

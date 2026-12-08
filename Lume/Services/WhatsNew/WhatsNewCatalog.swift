@@ -147,8 +147,7 @@ nonisolated enum WhatsNewCatalog {
                     summary: text(
                         "whatsNew.3_1.combinedView.summary",
                         "Browse several playlists together in Live TV, Movies and Series."
-                    ),
-                    isPro: true
+                    )
                 ),
                 WhatsNewItem(
                     id: "3.1.server-downloads",
@@ -158,8 +157,7 @@ nonisolated enum WhatsNewCatalog {
                         "whatsNew.3_1.serverDownloads.summary",
                         "Save movies and episodes from Plex, Jellyfin, Emby, Silo and WebDAV to watch offline."
                     ),
-                    platforms: [.iOS, .macOS],
-                    isPro: true
+                    platforms: [.iOS, .macOS]
                 ),
                 WhatsNewItem(
                     id: "3.1.hue",
@@ -169,8 +167,7 @@ nonisolated enum WhatsNewCatalog {
                         "whatsNew.3_1.hue.summary",
                         "Your Hue lights follow the colours of the picture."
                     ),
-                    platforms: [.tvOS],
-                    isPro: true
+                    platforms: [.tvOS]
                 )
             ],
             notes: [

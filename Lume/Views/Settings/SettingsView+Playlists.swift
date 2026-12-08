@@ -18,17 +18,6 @@
 import SwiftData
 import SwiftUI
 
-private extension [Playlist] {
-    /// The free plan's note under the playlist list. Once playlists beyond the
-    /// free one have arrived — from iCloud, Lume Cloud or Lume for Android — the
-    /// news is that they're locked, not that no more can be added.
-    var freePlanFooter: Text {
-        count > 1
-            ? Text("Free includes one playlist, the first one added. Upgrade to Lume Pro to use the others.")
-            : Text("Free includes one playlist. Upgrade to Lume Pro to add more.")
-    }
-}
-
 #if !os(tvOS)
 
     struct PlaylistsSettingsView: View {
@@ -37,14 +26,7 @@ private extension [Playlist] {
         @Query private var playlists: [Playlist]
         @Environment(\.catalogScope) private var catalogScope
         @AppStorage(SyncFrequency.storageKey) private var syncFrequencyRaw: String = SyncFrequency.defaultValue.rawValue
-        @State private var premium = PremiumManager.shared
         @State private var showingAddPlaylist = false
-        @State private var showPaywall = false
-
-        /// Whether a new playlist can be added for free (first playlist always free).
-        private var canAddPlaylist: Bool {
-            premium.isPremium || playlists.isEmpty
-        }
 
         private var syncFrequency: Binding<SyncFrequency> {
             Binding(
@@ -62,7 +44,6 @@ private extension [Playlist] {
                 autoSyncSection
             }
             .platformNavigationTitle("Playlists")
-            .paywall(isPresented: $showPaywall, highlight: .multiplePlaylists)
             .sheet(isPresented: $showingAddPlaylist) {
                 LoginView(isModal: true)
             }
@@ -86,13 +67,9 @@ private extension [Playlist] {
                             }
 
                             Spacer(minLength: 0)
-                            if playlists.isLocked(playlist) {
-                                PremiumBadge()
-                            } else {
-                                PlaylistSyncAccessory(state: playlist.syncState(
-                                    isActive: scope.playlistIDs.contains(playlist.id)
-                                ))
-                            }
+                            PlaylistSyncAccessory(state: playlist.syncState(
+                                isActive: scope.playlistIDs.contains(playlist.id)
+                            ))
                         }
                         .padding(.vertical, 1)
                     }
@@ -100,48 +77,23 @@ private extension [Playlist] {
                 .onDelete(perform: deletePlaylists)
 
                 Button {
-                    if canAddPlaylist {
-                        showingAddPlaylist = true
-                    } else {
-                        showPaywall = true
-                    }
+                    showingAddPlaylist = true
                 } label: {
-                    Label("Add Playlist", systemImage: canAddPlaylist ? "plus" : "crown")
+                    Label("Add Playlist", systemImage: "plus")
                 }
             } footer: {
-                if playlists.isEmpty {
-                    EmptyView()
-                } else if premium.isPremium {
+                if !playlists.isEmpty {
                     Text("\(playlists.count) playlist\(playlists.count == 1 ? "" : "s")")
-                } else {
-                    playlists.freePlanFooter
                 }
             }
         }
 
-        /// The row opens the paywall or the Combined View page, per
-        /// `QuickSwitchResolver.combinedSettingsAction`.
         private var combinedSection: some View {
             Section {
-                if QuickSwitchResolver.combinedSettingsAction(playlists, isPremium: premium.isPremium) == .paywall {
-                    Button {
-                        showPaywall = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            combinedLabel
-                            Image(systemName: "chevron.forward")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    NavigationLink {
-                        CombinedPlaylistsSettingsView()
-                    } label: {
-                        combinedLabel
-                    }
+                NavigationLink {
+                    CombinedPlaylistsSettingsView()
+                } label: {
+                    combinedLabel
                 }
             } footer: {
                 Text("Browse Live TV, Movies and Series from several playlists together.")
@@ -152,9 +104,6 @@ private extension [Playlist] {
             HStack(spacing: 6) {
                 Text("Combined View")
                 BetaBadge()
-                if !premium.isPremium {
-                    PremiumBadge()
-                }
                 Spacer(minLength: 0)
             }
         }
@@ -213,24 +162,15 @@ private extension [Playlist] {
             }
         }
 
-        /// The row opens the paywall or the Combined View page, per
-        /// `QuickSwitchResolver.combinedSettingsAction`.
         private var tvCombinedSection: some View {
             VStack(alignment: .leading, spacing: 8) {
                 Button {
-                    if QuickSwitchResolver.combinedSettingsAction(playlists, isPremium: premium.isPremium) == .paywall {
-                        presentPaywall(.multiplePlaylists)
-                    } else {
-                        beginContentManagementHandoff()
-                        showingCombinedView = true
-                    }
+                    beginContentManagementHandoff()
+                    showingCombinedView = true
                 } label: {
                     HStack(spacing: 16) {
                         Text("Combined View")
                         BetaBadge()
-                        if !premium.isPremium {
-                            PremiumBadge()
-                        }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.forward")
                             .font(.system(size: 20, weight: .semibold))
@@ -258,11 +198,10 @@ private extension [Playlist] {
                         .padding(.vertical, 8)
                 } else {
                     let scope = catalogScope
-                    let column = QuickSwitchResolver.playlistColumn(playlists, scope: scope, isPremium: premium.isPremium)
+                    let column = QuickSwitchResolver.playlistColumn(playlists, scope: scope)
                     TVCombinedSwitchRow(
                         memberNames: column.combinedMemberNames,
-                        isActive: column.isCombinedCurrent,
-                        isLocked: column.combinedAction == .paywall
+                        isActive: column.isCombinedCurrent
                     ) {
                         selectCombined(column.combinedAction)
                     }
@@ -272,14 +211,10 @@ private extension [Playlist] {
                 }
 
                 Button {
-                    if canAddPlaylist {
-                        showingAddPlaylist = true
-                    } else {
-                        presentPaywall(.multiplePlaylists)
-                    }
+                    showingAddPlaylist = true
                 } label: {
                     HStack(spacing: 16) {
-                        Image(systemName: canAddPlaylist ? "plus" : "crown")
+                        Image(systemName: "plus")
                             .font(.system(size: 22, weight: .medium))
                         Text("Add Playlist")
                         Spacer(minLength: 0)
@@ -287,13 +222,7 @@ private extension [Playlist] {
                 }
                 .buttonStyle(TVSettingsRowButtonStyle())
 
-                if !premium.isPremium {
-                    playlists.freePlanFooter
-                        .font(.system(size: 20))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, TVSettingsMetrics.rowHPadding)
-                        .padding(.top, 6)
-                } else if playlists.count > 1 {
+                if playlists.count > 1 {
                     Text("Switching playlist changes the content shown across Home, Movies, Series and Live TV.")
                         .font(.system(size: 20))
                         .foregroundStyle(.secondary)
@@ -313,14 +242,9 @@ private extension [Playlist] {
                 TVPlaylistSwitchRow(
                     playlist: playlist,
                     isActive: playlist.id.uuidString == scope.selectionID,
-                    isInScope: scope.playlistIDs.contains(playlist.id),
-                    isLocked: playlists.isLocked(playlist)
+                    isInScope: scope.playlistIDs.contains(playlist.id)
                 ) {
-                    if playlists.isLocked(playlist) {
-                        presentPaywall(.multiplePlaylists)
-                    } else {
-                        switchPlaylist(to: playlist, from: scope)
-                    }
+                    switchPlaylist(to: playlist, from: scope)
                 }
 
                 Button {
@@ -344,8 +268,6 @@ private extension [Playlist] {
 
         private func selectCombined(_ action: CombinedSwitchAction) {
             switch action {
-            case .paywall:
-                presentPaywall(.multiplePlaylists)
             case .configure:
                 beginContentManagementHandoff()
                 showingCombinedView = true

@@ -7,7 +7,7 @@
 //  the paired server has it. Offered by the programme detail and by the
 //  programme's context menu in the touch/pointer guide. Runs through the
 //  `.recordActionFlow()` the presenter installs, so the duration choice,
-//  toast and paywall show over whatever raised it.
+//  toast and alert show over whatever raised it.
 //
 
 import SwiftUI
@@ -58,8 +58,6 @@ struct EPGProgramRecording {
             action.schedule(stream, programme: programme)
         case let .cancel(recording), let .stop(recording):
             action.stop(recording)
-        case .locked:
-            action.showPaywall()
         }
     }
 
@@ -75,10 +73,6 @@ struct EPGProgramRecording {
             ("Cancel Recording", "xmark.circle", false, true)
         case .stop:
             ("Stop Recording", "stop.circle", false, true)
-        case .locked(.upcoming):
-            ("Schedule Recording", "crown", false, false)
-        case .locked:
-            ("Record", "crown", false, false)
         }
     }
 }

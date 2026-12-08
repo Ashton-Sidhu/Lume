@@ -47,6 +47,9 @@ nonisolated struct PlayableMedia: Identifiable, Hashable, Codable {
     /// For a recording still being captured, how far its growing playlist
     /// reaches, which the engines don't report. `nil` for everything else.
     let recordingTimeline: RecordingTimeline?
+    /// Set when this channel plays in either live container (HLS or
+    /// MPEG-TS); see `LiveContainerSwitch`.
+    let liveContainerSwitch: LiveContainerSwitch?
     /// Set on a channel reached through the player's Quality menu: the
     /// `LiveStream.id` of the channel the viewer actually tuned to. History and
     /// channel surfing key off that channel rather than the variant on screen,
@@ -67,7 +70,8 @@ nonisolated struct PlayableMedia: Identifiable, Hashable, Codable {
         surfScope: LiveSurfScope? = nil,
         httpHeaders: [String: String]? = nil,
         recordingTimeline: RecordingTimeline? = nil,
-        qualityAnchorID: String? = nil
+        qualityAnchorID: String? = nil,
+        liveContainerSwitch: LiveContainerSwitch? = nil
     ) {
         self.id = id
         self.url = url
@@ -82,6 +86,7 @@ nonisolated struct PlayableMedia: Identifiable, Hashable, Codable {
         self.httpHeaders = httpHeaders
         self.recordingTimeline = recordingTimeline
         self.qualityAnchorID = qualityAnchorID
+        self.liveContainerSwitch = liveContainerSwitch
     }
 
     var isLive: Bool {
@@ -274,6 +279,7 @@ nonisolated extension PlayableMedia {
         client: XtreamClient = XtreamClient()
     ) -> PlayableMedia? {
         guard let url = LiveStreamURLResolver.playbackURL(for: stream, playlist: playlist, client: client) else { return nil }
+        let containerSwitch = LiveStreamURLResolver.containerSwitch(for: url, stream: stream, playlist: playlist, client: client)
         return PlayableMedia(
             id: "live-\(stream.id)",
             url: url,
@@ -285,7 +291,8 @@ nonisolated extension PlayableMedia {
             contentRef: .live(stream.id),
             channelScope: scope,
             surfScope: surfScope,
-            httpHeaders: authHeaders(for: playlist)
+            httpHeaders: authHeaders(for: playlist),
+            liveContainerSwitch: containerSwitch
         )
     }
 

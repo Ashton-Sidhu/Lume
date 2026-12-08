@@ -318,11 +318,10 @@ struct LumeApp: App {
                 try? container.mainContext.save()
             }
             let isChild = profileManager.activeProfileIsChild
-            let isPremium = PremiumManager.shared.isPremium
             Task {
                 await BackgroundActivity.perform("Widget snapshot") {
                     await Task.detached(priority: .utility) {
-                        WidgetSnapshotExporter.export(container: container, isChildProfile: isChild, isPremium: isPremium)
+                        WidgetSnapshotExporter.export(container: container, isChildProfile: isChild)
                     }.value
                 }
             }
@@ -333,7 +332,6 @@ struct LumeApp: App {
         WindowGroup {
             ContentView()
                 .environment(TraktService.shared)
-                .environment(PremiumManager.shared)
                 .environment(cloudSync)
                 .environment(profileManager)
                 .environment(playlistSwitch)
@@ -552,7 +550,6 @@ struct LumeApp: App {
             }
             .modelContainer(catalogContainer)
             .environment(TraktService.shared)
-            .environment(PremiumManager.shared)
             // Also what the review prompt reads to tell a child session apart.
             .environment(profileManager)
             // Opened by playing something, never from File > New.
@@ -572,7 +569,6 @@ struct LumeApp: App {
             }
             .modelContainer(catalogContainer)
             .environment(TraktService.shared)
-            .environment(PremiumManager.shared)
             .windowStyle(.hiddenTitleBar)
             .windowResizability(.contentMinSize)
         #endif

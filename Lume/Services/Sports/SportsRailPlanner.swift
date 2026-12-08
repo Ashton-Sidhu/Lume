@@ -65,12 +65,8 @@ enum SportsRailPlanner {
         return Array(ordered.prefix(maxFixtures))
     }
 
-    /// Whether the rail renders anything for this viewer: free users get the
-    /// locked row, premium users the onboarding card when
-    /// nothing is followed, otherwise cards only when there are fixtures.
-    static func hasContent(isPremium: Bool, follows: [SportsFollow], store: SportsStore, lockedRowShown: Bool) -> Bool {
-        guard isPremium else { return lockedRowShown }
-        return follows.isEmpty || hasAnyFixture(follows: follows, store: store)
+    static func hasContent(follows: [SportsFollow], store: SportsStore) -> Bool {
+        follows.isEmpty || hasAnyFixture(follows: follows, store: store)
     }
 
     /// Whether at least one followed fixture falls in the rail's window, without

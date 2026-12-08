@@ -17,19 +17,27 @@ extension FullScreenPlayerView {
     ) -> some View {
         #if os(visionOS)
             UnavailableEngineStub(onUnavailable: onPlaybackFailed)
-                .id(engineAttempt)
+                .id(engineMount)
         #else
+            #if os(macOS) || os(tvOS)
+                let adopted = adoptedAetherCoordinator
+            #else
+                let adopted: AetherEngineCoordinator? = nil
+            #endif
             AetherEngineEngineView(
                 media: media, clock: clock, mediaSwapper: mediaSwapper,
                 nextUpMedia: nextUpMedia, itemNeighbours: itemNeighbours,
                 skipSegments: skipSegments,
                 reportsStartupFailure: reportsStartupFailure,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 onPlaybackFailed: onPlaybackFailed,
+                onLiveContainerTried: noteLiveContainerTried,
                 onSelectMedia: switchMedia,
-                onCompleteCurrentItem: completeActiveEpisode, onRemoteAdvance: remoteAdvanceHandler, refreshStreamURL: stalkerURLRefresh
+                onCompleteCurrentItem: completeActiveEpisode, onRemoteAdvance: remoteAdvanceHandler, refreshStreamURL: stalkerURLRefresh,
+                coordinator: adopted ?? AetherEngineCoordinator(),
+                isAdoptedSession: adopted != nil
             )
-            .id(engineAttempt)
+            .id(engineMount)
         #endif
     }
 }

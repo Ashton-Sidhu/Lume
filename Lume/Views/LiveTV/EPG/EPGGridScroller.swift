@@ -48,6 +48,10 @@ struct EPGGridScroller: View {
     @State var sync = EPGScrollSync()
     @State private var selection: EPGSelection?
     @State private var scrollRequest: EPGScrollRequest?
+    #if os(macOS)
+        @State var warmupGuideID = UUID()
+        @Environment(\.scenePhase) var warmupScenePhase
+    #endif
     #if os(tvOS)
         /// For the channel actions' favourite toggle.
         @Environment(\.modelContext) private var modelContext
@@ -56,7 +60,9 @@ struct EPGGridScroller: View {
         @State private var channelActions: EPGChannelRow?
         /// Whether the guide's focus strip holds real focus (driven by the
         /// UIKit strip's focus callbacks).
-        @State private var surfaceFocused = false
+        @State var surfaceFocused = false
+        @AppStorage(PlayerSettings.enginePriorityKey) var previewEnginePriorityRaw = ""
+        @AppStorage(PlayerSettings.engineKey) var previewLegacyEngineRaw = PlayerEngineKind.defaultValue.rawValue
         /// The channel or programme the surface highlights and acts on.
         @State var virtualFocus: EPGVirtualFocus?
         /// The x a run of vertical cell moves keeps aiming at, so rows with
@@ -100,7 +106,8 @@ struct EPGGridScroller: View {
                     sync: sync,
                     virtualFocus: gridVirtualFocus,
                     onSelectChannel: { onPlay($0.stream) },
-                    onStartMultiView: { onStartMultiView($0.stream) }
+                    onStartMultiView: { onStartMultiView($0.stream) },
+                    onHoverChannel: handleChannelHover
                 )
 
                 grid
@@ -140,6 +147,9 @@ struct EPGGridScroller: View {
         .padding(.leading, metrics.channelColumnGap)
         .background(.background)
         #endif
+        #if os(macOS)
+        .macChannelWarmup(warmupGuideID)
+        #endif
         .sheet(item: $selection) { selection in
             EPGProgramDetailView(
                 stream: selection.stream,
@@ -150,6 +160,12 @@ struct EPGGridScroller: View {
             )
             .recordActionFlow(toastPlacement: .sheet)
         }
+    }
+
+    private func handleChannelHover(_ row: EPGChannelRow, _ hovering: Bool) {
+        #if os(macOS)
+            handleMacChannelHover(row, hovering)
+        #endif
     }
 
     private var grid: some View {
@@ -301,8 +317,6 @@ struct EPGGridScroller: View {
                 }
                 FavoriteMenuItems.startMultiView { onStartMultiView(row.stream) }
                 FavoriteMenuItems.record(stream: row.stream)
-            } message: { row in
-                recordChannel?.lockedDialogMessage(for: row.stream)
             }
             // Runs on appear *and* on token change: a category activation both
             // rebuilds the guide (fresh scroller) and bumps the token, and the

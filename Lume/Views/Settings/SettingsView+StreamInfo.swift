@@ -6,9 +6,6 @@
 //  spells out. Split out of SettingsView to keep that file within the
 //  project's line-count cap. iOS / macOS show it in `PlayerSettingsView`.
 //
-//  Free for everyone — deliberately not premium-gated like the neighbouring
-//  Playback toggles.
-//
 
 import SwiftUI
 

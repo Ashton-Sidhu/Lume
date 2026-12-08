@@ -59,12 +59,9 @@ actor EPGSyncManager {
     /// Refreshes the guide from every enabled source. Returns `true` when at
     /// least one source synced successfully.
     ///
-    /// - Parameter lockedPlaylistIDs: playlists the free plan locks (see
-    ///   `[Playlist].isLocked`). Their linked sources are skipped — the guide
-    ///   is fetched from the provider with that playlist's credentials.
     @discardableResult
-    func syncAllSources(lockedPlaylistIDs: Set<UUID> = []) async -> Bool {
-        let sources = enabledSources(lockedPlaylistIDs: lockedPlaylistIDs)
+    func syncAllSources() async -> Bool {
+        let sources = enabledSources()
         guard !sources.isEmpty else {
             Logger.database.info("No enabled EPG sources, skipping EPG sync")
             return false
@@ -238,7 +235,7 @@ actor EPGSyncManager {
 
     /// Every enabled source the plan allows, XMLTV files oldest-first, then
     /// portal guides. A portal source whose playlist is gone is skipped.
-    private func enabledSources(lockedPlaylistIDs: Set<UUID>) -> [SourceInfo] {
+    private func enabledSources() -> [SourceInfo] {
         let context = ModelContext(modelContainer)
         context.autosaveEnabled = false
         let descriptor = FetchDescriptor<EPGSource>(
@@ -246,7 +243,6 @@ actor EPGSyncManager {
             sortBy: [SortDescriptor(\.addedAt)]
         )
         let sources = ((try? context.fetch(descriptor)) ?? [])
-            .filter { source in source.playlistID.map { !lockedPlaylistIDs.contains($0) } ?? true }
         var files: [SourceInfo] = []
         var portals: [SourceInfo] = []
         for source in sources {

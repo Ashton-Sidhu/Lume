@@ -32,12 +32,12 @@ enum MultiViewPickerSource: Hashable {
 
 extension [Playlist] {
     /// The scope a Multi-View picker source reads. Combined resolves exactly as
-    /// the content tabs do, so a lapsed or shrunken config falls back to its
+    /// the content tabs do, so a config with one member falls back to its
     /// priority-1 member rather than to nothing.
-    func multiViewScope(for source: MultiViewPickerSource?, isPremium: Bool) -> CatalogScope? {
+    func multiViewScope(for source: MultiViewPickerSource?) -> CatalogScope? {
         switch source {
         case .combined:
-            scope(for: PlaylistSelectionStore.combined, isPremium: isPremium)
+            scope(for: PlaylistSelectionStore.combined)
         case let .playlist(id):
             contains { $0.id == id } ? .isolated(id) : nil
         case nil:
@@ -46,8 +46,8 @@ extension [Playlist] {
     }
 
     /// The Combined scope when it can be entered, for offering the entry.
-    func multiViewCombinedScope(isPremium: Bool) -> CatalogScope? {
-        let scope = scope(for: PlaylistSelectionStore.combined, isPremium: isPremium)
+    func multiViewCombinedScope() -> CatalogScope? {
+        let scope = scope(for: PlaylistSelectionStore.combined)
         return scope.isCombined ? scope : nil
     }
 }
@@ -71,7 +71,6 @@ struct MultiViewChannelPicker: View {
     @AppStorage(SortStorageKey.liveCategories) private var categorySortRaw: String = CategorySortOption.playlist.rawValue
     @AppStorage(PlaylistSelectionStore.key) private var storedSelection: String = ""
 
-    @State private var premium = PremiumManager.shared
     @State private var source: MultiViewPickerSource?
     @State private var search = ""
     /// Search hits across the selected playlist. Empty while not searching.
@@ -83,7 +82,7 @@ struct MultiViewChannelPicker: View {
     @State private var categoryMemo = LiveTVCategoryMemo()
 
     private var catalogScope: CatalogScope? {
-        playlists.multiViewScope(for: source, isPremium: premium.isPremium)
+        playlists.multiViewScope(for: source)
     }
 
     /// The single playlist feeding the list, flagged as a whole when another
@@ -142,7 +141,7 @@ struct MultiViewChannelPicker: View {
             #endif
                 .task {
                     if source == nil {
-                        source = MultiViewPickerSource(playlists.scope(for: storedSelection, isPremium: premium.isPremium))
+                        source = MultiViewPickerSource(playlists.scope(for: storedSelection))
                     }
                 }
                 .task(id: "\(scope?.token ?? "")-\(searchTerm)") { await loadMatches() }
@@ -154,7 +153,7 @@ struct MultiViewChannelPicker: View {
     private func playlistSection(singleLiveMember: UUID?) -> some View {
         Section {
             Picker("Playlist", selection: $source) {
-                if playlists.multiViewCombinedScope(isPremium: premium.isPremium) != nil {
+                if playlists.multiViewCombinedScope() != nil {
                     Text(verbatim: PlaylistSelectionStore.combinedTitle).tag(Optional(MultiViewPickerSource.combined))
                 }
                 ForEach(playlists) { playlist in

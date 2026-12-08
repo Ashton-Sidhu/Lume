@@ -133,7 +133,7 @@
         /// The audio codecs last reported, so a republish of the same tracks
         /// doesn't report them again. Cleared by `configure`: the host resets
         /// its codecs when it swaps streams.
-        private var loggedAudioCodecs: String?
+        var loggedAudioCodecs: String?
         /// The viewer paused: the overlay, the remote, Now Playing or leaving
         /// the app. A pause on live TV nobody asked for is the engine running
         /// out of buffer; see `AetherEngineCoordinator+LiveRecovery`.
@@ -150,6 +150,11 @@
         /// watching whether the picture recovers.
         var liveSourceRecoveryIsChecking = false
         var liveSourceRecoveryBudget = LiveSourceRecoveryBudget()
+        var liveReconnectMonitor = LiveReconnectMonitor()
+        /// The full-screen host is trying this channel's alternate container.
+        var prefersNativeLiveHLS = false
+        /// The provider advertised a completed HLS playlist on a live channel.
+        var playsFiniteLiveHLS = false
         /// The values registered with the engine's log redaction for the
         /// current load; see `AetherLogSecrets`. Never logged.
         private var registeredLogSecrets: Set<String> = []
@@ -198,7 +203,7 @@
             isPauseRequested = false
             // After `tearDown` (which ends any previous session) so a reload
             // counts as its own startup attempt rather than extending the last.
-            PlaybackQoE.shared.beginStartup(engine: .aetherEngine, isLive: media.isLive)
+            PlaybackQoE.shared.beginStartup(engine: .aetherEngine, isLive: media.isLive, liveContainer: media.liveContainerChoice)
 
             let session: LumeAetherSession
             do {
@@ -209,20 +214,26 @@
                 return
             }
             languageOptions = PlayerLanguageOptions.load()
-            let plan = AetherLoadPlan.make(options: .load(), context: loadContext(for: media))
+            var plan = AetherLoadPlan.make(options: .load(), context: loadContext(for: media))
+            if prefersNativeLiveHLS {
+                plan.nativeRemoteHLS = true
+            }
             applyAudioLevel()
-            let waitsForStandardLiveJoin = plan.isLive && plan.liveJoinProfile == .standard
+            let waitsForStandardLiveJoin = plan.isLive && !prefersNativeLiveHLS && plan.liveJoinProfile == .standard
             startupTask = makeStartupWatchdog(
                 timeout: waitsForStandardLiveJoin
                     ? max(startupTimeout, Self.standardLiveJoinStartupTimeout)
                     : startupTimeout
             )
 
-            let request = LumeAetherLoadRequest(plan: plan, media: media, audioStreamIndex: manualAudioTrackID)
+            var request = LumeAetherLoadRequest(plan: plan, media: media, audioStreamIndex: manualAudioTrackID)
+            request.nativeRemoteHLSIngestFallback = !prefersNativeLiveHLS
+            if playsFiniteLiveHLS { request.isLive = false }
+            let loadRequest = request
             let generation = loadGeneration
             loadTask = Task {
                 do {
-                    try await session.load(request)
+                    try await session.load(loadRequest)
                     guard generation == self.loadGeneration else { return }
                     self.attachLoadedSession(session)
                     self.awaitsForcedSubtitleCheck = true
@@ -238,7 +249,7 @@
         }
 
         /// Post-load wiring: subtitle restore, rate and Picture in Picture.
-        private func attachLoadedSession(_ session: LumeAetherSession) {
+        func attachLoadedSession(_ session: LumeAetherSession) {
             restoreExternalSubtitle(on: session)
             if playbackRate != 1 {
                 session.setRate(playbackRate)
@@ -291,6 +302,7 @@
             startupTask = nil
             cancelUnrequestedPauseRecovery()
             cancelLiveSourceRecovery()
+            liveReconnectMonitor = LiveReconnectMonitor()
             lastPhase = .idle
             if stopsSession {
                 session?.stop()
@@ -306,6 +318,10 @@
         // MARK: Transport
 
         func togglePlay() {
+            if playsFiniteLiveHLS, lastPhase == .ended {
+                reload()
+                return
+            }
             if isPlaying {
                 isPauseRequested = true
                 cancelUnrequestedPauseRecovery()
@@ -445,13 +461,14 @@
                 resetTransportFlags()
                 // `.ended` is terminal: nothing revives it but a new load. A
                 // live channel that ends is a lost source.
-                if currentMedia?.isLive == true {
+                if currentMedia?.isLive == true, !playsFiniteLiveHLS {
                     streamFailed(.sourceEnded)
                 }
             case .failed:
                 // Reported with its cause through `onFailure`.
                 resetTransportFlags()
             }
+            checkLiveReconnectLoop(phase: phase)
         }
 
         private func resetTransportFlags() {
@@ -515,26 +532,6 @@
             }
             isPipSupported = controller.isSupported
             return controller
-        }
-
-        private func trackLabel(_ track: LumeAetherTrack, fallback: String) -> String {
-            if !track.name.isEmpty {
-                return track.name
-            }
-            if let language = track.language, !language.isEmpty {
-                return TrackLanguageMatcher.displayName(for: language)
-            }
-            return fallback
-        }
-
-        /// Hands the tracks' codecs to `onAudioCodecs` and logs them, once per
-        /// set: a Cast receiver plays only some of them.
-        private func reportAudioCodecs(_ tracks: [LumeAetherTrack]) {
-            let codecs = tracks.map { "\($0.codec) \($0.channels)ch \($0.sampleRate)Hz" }.joined(separator: " | ")
-            guard codecs != loggedAudioCodecs else { return }
-            loggedAudioCodecs = codecs
-            onAudioCodecs?(tracks.map(\.codec))
-            Logger.player.notice("AetherEngine audio tracks: \(codecs, privacy: .public)")
         }
 
         private func restoreExternalSubtitle(on session: LumeAetherSession) {

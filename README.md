@@ -133,10 +133,10 @@ adapted per size class
 - **Multi-View**: watch up to four channels at once in a 2 / 3 / 2×2 grid, with the audio on whichever tile you pick. Each tile can come from a different playlist, which helps if your provider allows only one connection per account (two tiles on the same account still need two connections)
 - Channel zapping with recently-watched history
 - **In-player channel browser** on tvOS (left-press overlay with category/channel grid)
-- **Redesigned Live TV on tvOS**: a now-playing hero above the Guide shows the focused channel's live programme, time left and what's up next, beside a muted live preview of the channel (Lume Pro), over a glow tinted with the channel's logo colour — Small (the default, with two more guide rows), Large, Info Only or Off (the guide takes the full height) in Settings › Live TV; a glass category sidebar sits alongside both layouts
+- **Redesigned Live TV on tvOS**: a now-playing hero above the Guide shows the focused channel's live programme, time left and what's up next, beside a muted live preview of the channel, over a glow tinted with the channel's logo colour — Small (the default, with two more guide rows), Large, Info Only or Off (the guide takes the full height) in Settings › Live TV; a glass category sidebar sits alongside both layouts
 - **Guide or List** is chosen in Settings › Live TV on every platform (Guide by default on tvOS, List elsewhere)
 - **Hold a channel** in the tvOS Guide to add it to Favorites or start Multi-View with it
-- **Recording server (DVR)** (Lume Pro): pair a self-hosted [LumeRecorder](https://github.com/bilipp/LumeRecorder) server on your network, or sign in to your [Dispatcharr](https://github.com/Dispatcharr/Dispatcharr) server's DVR (API key or username + password; channels from playlists that Dispatcharr serves), from Settings › Live TV, record the live channel now or schedule a programme from the Guide, and play back finished and in-progress recordings on every device — from the Live TV toolbar, Settings › Live TV, or (optionally) the tvOS Live TV sidebar
+- **Recording server (DVR)**: pair a self-hosted [LumeRecorder](https://github.com/bilipp/LumeRecorder) server on your network, or sign in to your [Dispatcharr](https://github.com/Dispatcharr/Dispatcharr) server's DVR (API key or username + password; channels from playlists that Dispatcharr serves), from Settings › Live TV, record the live channel now or schedule a programme from the Guide, and play back finished and in-progress recordings on every device — from the Live TV toolbar, Settings › Live TV, or (optionally) the tvOS Live TV sidebar
 - Favorite channels and per-channel management
 
 #### 🏅 Sports Hub
@@ -146,7 +146,7 @@ adapted per size class
 - **EPG-based channel matching** resolves each fixture to a channel already in *your* playlists, so one tap starts playback; when several channels carry a match you get a picker, and your pick is remembered
 - Clean, Apple Sports / Strand-style cards tinted with each team's colours
 - Followed teams and leagues **sync across your devices** via iCloud or Lume Cloud, per profile
-- A **Lume Pro** feature; available on every platform and hideable from Settings
+- Available on every platform and hideable from Settings
 
 #### 🎬 Movies & Series
 - Category-based browsing with poster grids and horizontal rails
@@ -265,8 +265,8 @@ for the cast and resumes where it left off (formats AVPlayer can't decode fall b
 audio-only). On macOS the picker appears on the AVPlayer engine, which routes the
 picked receiver directly.
 
-On iPhone and iPad, the same player button also casts to **Chromecast** (Lume Pro;
-AirPlay stays free). Pick a Google Cast device from Lume's device sheet and the stream
+On iPhone and iPad, the same player button also casts to **Chromecast**.
+Pick a Google Cast device from Lume's device sheet and the stream
 plays on Google's Default Media Receiver while the phone becomes a remote — play/pause,
 skip, scrubbing, volume, and previous/next item. Xtream streams are sent as HLS when
 the provider allows it. Xtream, M3U and Stalker sources can be cast; local downloads,

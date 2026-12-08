@@ -4,7 +4,7 @@
 //
 //  The tvOS player's Philips Hue menu, in the trailing row after Quality.
 //  A level picked here is the saved default; Off ends the session and
-//  restores the lamps. Shown only with Lume Pro, a paired bridge and a
+//  restores the lamps. Shown only with a paired bridge and a
 //  chosen entertainment area.
 //
 
@@ -39,11 +39,10 @@
         var focus: FocusState<TVPlayerFocus?>.Binding
 
         @Environment(\.hueSync) private var hueSync
-        @State private var premium = PremiumManager.shared
         @State private var isSetUp = false
 
         private var isShown: Bool {
-            hueSync != nil && isSetUp && premium.isPremium
+            hueSync != nil && isSetUp
         }
 
         func body(content: Content) -> some View {

@@ -345,14 +345,6 @@ struct CastServiceTests {
         model.stop()
     }
 
-    // MARK: - Premium
-
-    @Test func `the Pro features list Chromecast on iPhone and iPad`() {
-        #expect(PremiumFeature.available.contains(.chromecast))
-        #expect(PremiumFeature.chromecast.title.key == "premium.chromecast.title")
-        #expect(PremiumFeature.chromecast.subtitle.key == "premium.chromecast.subtitle")
-    }
-
     // MARK: - Fixtures
 
     private static let device = CastDevice(id: "device-1", name: "Living Room TV", modelName: "Chromecast", kind: .television)

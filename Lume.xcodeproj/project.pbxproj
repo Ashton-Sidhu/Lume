@@ -86,7 +86,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		C6339AC72FE20238008DDD93 /* Lume.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Lume.storekit; sourceTree = "<group>"; };
 		C67C02C02F880F2200842DBA /* Lume.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lume.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C67C02D12F880F2400842DBA /* LumeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LumeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C67C02DB2F880F2400842DBA /* LumeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LumeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -240,7 +239,6 @@
 		C67C02B72F880F2200842DBA = {
 			isa = PBXGroup;
 			children = (
-				C6339AC72FE20238008DDD93 /* Lume.storekit */,
 				C67C02C22F880F2200842DBA /* Lume */,
 				C6AA31022FDD00020000AB02 /* LumeWidgets */,
 				C67C02D42F880F2400842DBA /* LumeTests */,

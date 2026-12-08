@@ -53,7 +53,9 @@
 
         func install(_ videoView: LumeAetherPlatformView?) {
             guard hosted !== videoView else { return }
-            hosted?.removeFromSuperview()
+            if let hosted, hosted.superview === self {
+                hosted.removeFromSuperview()
+            }
             hosted = nil
             guard let videoView else { return }
             videoView.frame = bounds

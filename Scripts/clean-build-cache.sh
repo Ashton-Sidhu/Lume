@@ -10,7 +10,7 @@
 #
 # Nothing removed here is a source of truth; every path regenerates. The two
 # live package checkouts are deliberately KEPT so no build has to re-download:
-#   ~/Library/Developer/Lume-SharedSPM              — the shared CLI clone
+#   LUME_SHARED_SPM                                — the shared CLI clone
 #   DerivedData/Lume-*/SourcePackages               — Xcode's own clone
 # The main checkout's `.build/tools` and `.build/lefthook` are kept too: every
 # checkout's pre-commit hook runs from them (Scripts/lint-tool.sh), and
@@ -119,8 +119,10 @@ if [ "$DEEP" = 1 ]; then
   echo "== deep: DeviceSupport + SwiftPM download cache =="
   shopt -s nullglob
   drop deep "$HOME/Library/Developer/Xcode/iOS DeviceSupport"/* \
-            "$HOME/Library/Developer/Xcode/tvOS DeviceSupport"/* \
-            "$HOME/Library/Caches/org.swift.swiftpm"
+            "$HOME/Library/Developer/Xcode/tvOS DeviceSupport"/*
+  # Empty the cache in place so a link to another volume stays usable.
+  swiftpm_cache="$HOME/Library/Caches/org.swift.swiftpm"
+  drop deep "$swiftpm_cache"/* "$swiftpm_cache"/.[!.]* "$swiftpm_cache"/..?*
   shopt -u nullglob
   echo
   echo "== deep: simulators =="

@@ -42,7 +42,6 @@ nonisolated struct DebugLogExporter {
         var sessionStartedAt: Date?
         var launchCount = 0
         var lastUnexpectedEnd: Date?
-        var isPremium: Bool?
         var cloudSync: [String] = []
         /// `hueLine`, on the platforms that have Hue sync.
         var hue: String?
@@ -167,9 +166,6 @@ nonisolated struct DebugLogExporter {
             "Device: \(metadata.deviceModel)",
             "Player engines: \(metadata.engineSummary)"
         ]
-        if let isPremium = metadata.isPremium {
-            lines.append("Lume Pro: \(isPremium ? "yes" : "no")")
-        }
         if let hue = metadata.hue {
             lines.append(hue)
         }
@@ -256,34 +252,46 @@ nonisolated struct DebugLogExporter {
             + section("Latest MetricKit payload", metadata.fieldMetrics)
     }
 
-    /// Renders one line per engine that has seen a playback attempt.
+    /// Renders one line per engine that has seen a playback attempt, then one
+    /// per live container (HLS, MPEG-TS) of switchable channels.
     static func qoeLines(_ summary: PlaybackQoESummary) -> [String] {
         guard summary.totalSessions > 0 else { return [] }
         var lines: [String] = []
         for kind in PlayerEngineKind.allCases {
             guard let stats = summary.engines[kind.rawValue], stats.sessions > 0 else { continue }
-            var parts = [
-                "sessions=\(stats.sessions)",
-                "firstFrames=\(stats.firstFrames)",
-                "meanJoin=\(String(format: "%.2f", stats.meanJoinTime))s",
-                "worstJoin=\(String(format: "%.2f", stats.joinTimeWorst))s",
-                "rebuffers=\(stats.rebuffers)"
-            ]
-            if let ratio = stats.rebufferRatio {
-                parts.append("rebufferRatio=\(String(format: "%.4f", ratio))")
-            }
-            if stats.startupFailures > 0 {
-                parts.append("startupFailures=\(stats.startupFailures)")
-            }
-            if stats.exitsBeforeVideoStart > 0 {
-                parts.append("exitsBeforeVideoStart=\(stats.exitsBeforeVideoStart)")
-            }
-            lines.append("\(kind.displayName): \(parts.joined(separator: " "))")
+            lines.append("\(kind.displayName): \(qoeParts(stats).joined(separator: " "))")
+        }
+        for container in LiveContainer.allCases {
+            guard let stats = summary.liveContainers[container.label], stats.sessions > 0 else { continue }
+            lines.append("Live \(container.label): \(qoeParts(stats).joined(separator: " "))")
         }
         if summary.engineFallbacks > 0 {
             lines.append("Engine fallbacks: \(summary.engineFallbacks)")
         }
+        if summary.containerRetries > 0 {
+            lines.append("Container retries: \(summary.containerRetries)")
+        }
         return lines
+    }
+
+    private static func qoeParts(_ stats: EngineQoEStats) -> [String] {
+        var parts = [
+            "sessions=\(stats.sessions)",
+            "firstFrames=\(stats.firstFrames)",
+            "meanJoin=\(String(format: "%.2f", stats.meanJoinTime))s",
+            "worstJoin=\(String(format: "%.2f", stats.joinTimeWorst))s",
+            "rebuffers=\(stats.rebuffers)"
+        ]
+        if let ratio = stats.rebufferRatio {
+            parts.append("rebufferRatio=\(String(format: "%.4f", ratio))")
+        }
+        if stats.startupFailures > 0 {
+            parts.append("startupFailures=\(stats.startupFailures)")
+        }
+        if stats.exitsBeforeVideoStart > 0 {
+            parts.append("exitsBeforeVideoStart=\(stats.exitsBeforeVideoStart)")
+        }
+        return parts
     }
 
     /// The newest archived MetricKit diagnostic payload (crashes, hangs, disk
@@ -373,7 +381,6 @@ nonisolated struct DebugLogExporter {
             sessionStartedAt: DiagnosticSession.startedAt,
             launchCount: DiagnosticSession.launchCount,
             lastUnexpectedEnd: DiagnosticSession.lastUnexpectedEnd,
-            isPremium: PremiumManager.shared.isPremium,
             cloudSync: cloudSync.map { cloudSyncLines($0.status) } ?? [],
             hue: currentHueLine,
             settings: settingsLines(defaults),

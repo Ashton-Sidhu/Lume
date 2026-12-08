@@ -319,4 +319,55 @@ struct PlaybackQoETests {
 
         #expect(qoe.suspensionEpoch == start + 1)
     }
+
+    private func choice(_ container: LiveContainer) -> LiveContainerChoice {
+        LiveContainerChoice(channel: LiveChannelKey(playlistID: UUID(), channelID: "1"), container: container)
+    }
+
+    @Test
+    func `switchable live sessions are tallied by container too`() {
+        let (qoe, suite) = makeTracker()
+        defer { tearDown(suite) }
+
+        qoe.beginStartup(engine: .aetherEngine, isLive: true, liveContainer: choice(.mpegTS))
+        qoe.noteFirstFrame()
+        qoe.beginStartup(engine: .aetherEngine, isLive: true, liveContainer: choice(.hls))
+        qoe.noteStartupFailure()
+        qoe.noteContainerRetry(to: .mpegTS)
+        qoe.beginStartup(engine: .ksPlayer, isLive: false, liveContainer: choice(.hls))
+        qoe.endSession()
+
+        #expect(qoe.summary.engines[PlayerEngineKind.aetherEngine.rawValue]?.sessions == 2)
+        #expect(qoe.summary.liveContainers["ts"]?.firstFrames == 1)
+        #expect(qoe.summary.liveContainers["hls"]?.sessions == 1)
+        #expect(qoe.summary.liveContainers["hls"]?.startupFailures == 1)
+        #expect(qoe.summary.containerRetries == 1)
+    }
+
+    @Test
+    func `a proposed container is remembered at its first frame`() throws {
+        let (qoe, suite) = makeTracker()
+        defer { tearDown(suite) }
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let memory = LiveContainerMemory(defaults: defaults)
+        let channel = LiveChannelKey(playlistID: UUID(), channelID: "7")
+        memory.propose(.mpegTS, for: channel)
+
+        qoe.beginStartup(engine: .aetherEngine, isLive: true, liveContainer: LiveContainerChoice(channel: channel, container: .mpegTS))
+        #expect(memory.container(for: channel) == nil)
+        qoe.noteFirstFrame()
+        #expect(memory.container(for: channel) == .mpegTS)
+    }
+
+    @Test
+    func `a summary saved before the container split still loads`() throws {
+        let stats = #"{"sessions":3,"firstFrames":2,"joinTimeTotal":1,"joinTimeWorst":1,"lastJoinTime":1,"#
+            + #""startupFailures":0,"exitsBeforeVideoStart":1,"rebuffers":0,"rebufferSeconds":0,"watchedSeconds":10}"#
+        let json = #"{"engines":{"ksPlayer":"# + stats + #"},"engineFallbacks":4}"#
+        let summary = try JSONDecoder().decode(PlaybackQoESummary.self, from: Data(json.utf8))
+        #expect(summary.engines["ksPlayer"]?.sessions == 3)
+        #expect(summary.engineFallbacks == 4)
+        #expect(summary.liveContainers.isEmpty)
+        #expect(summary.containerRetries == 0)
+    }
 }

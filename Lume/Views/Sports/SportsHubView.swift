@@ -3,8 +3,7 @@
 //  Lume
 //
 //  The Sports Hub tab. Follow leagues and teams for fixtures, live scores and a
-//  one-tap route to the channel carrying a live game. A Lume Pro feature: free
-//  users see the locked state, premium users the hub.
+//  one-tap route to the channel carrying a live game.
 //
 //  Data comes from `SportsStore` (cached snapshots), the followed set from
 //  `SportsFollowService`, and channel resolution from `SportsChannelResolver` —
@@ -49,7 +48,6 @@ struct SportsHubView: View {
         @Environment(\.openWindow) private var openWindow
     #endif
 
-    @State private var premium = PremiumManager.shared
     @State private var store = SportsStore.shared
     @State private var follows = SportsFollowService.shared
     @State private var epg = EPGSyncService.shared
@@ -60,7 +58,6 @@ struct SportsHubView: View {
     @State private var selectedFixture: SportsFixture?
     @State private var pickerFixture: SportsFixture?
     @State private var showManageTeams = false
-    @State private var showPaywall = false
     @State private var localPath = NavigationPath()
     /// The channel the open game sheet marks as just watched.
     @State private var lastWatchedChannelID: String?
@@ -73,29 +70,22 @@ struct SportsHubView: View {
     #endif
 
     var body: some View {
-        let fixtures = premium.isPremium ? visibleFixtures : []
+        let fixtures = visibleFixtures
         NavigationStack(path: pathBinding) {
-            Group {
-                if premium.isPremium {
-                    hubContent(fixtures)
-                } else {
-                    lockedState
+            hubContent(fixtures)
+                .platformNavigationTitle("Sports")
+                .hubInlineNavigationTitle()
+                .navigationDestination(for: SportsLeague.self) { league in
+                    LeagueDetailView(league: league)
                 }
-            }
-            .platformNavigationTitle("Sports")
-            .hubInlineNavigationTitle()
-            .navigationDestination(for: SportsLeague.self) { league in
-                LeagueDetailView(league: league)
-            }
-            .toolbar { if premium.isPremium { hubToolbar } }
-            .sheet(isPresented: $showManageTeams) { ManageTeamsSheet() }
-            .sheet(item: $selectedFixture, onDismiss: presentPendingMedia) { fixture in
-                GameDetailSheet(fixture: fixture, resolved: resolved[fixture.id] ?? [], onWatch: watch, lastWatchedChannelID: lastWatchedChannelID)
-            }
-            .sheet(item: $pickerFixture, onDismiss: presentPendingMedia) { fixture in
-                ChannelPickerSheet(fixture: fixture, resolved: resolved[fixture.id] ?? [], onWatch: watch, lastWatchedChannelID: lastWatchedChannelID)
-            }
-            .paywall(isPresented: $showPaywall, highlight: .sportsHub)
+                .toolbar { hubToolbar }
+                .sheet(isPresented: $showManageTeams) { ManageTeamsSheet() }
+                .sheet(item: $selectedFixture, onDismiss: presentPendingMedia) { fixture in
+                    GameDetailSheet(fixture: fixture, resolved: resolved[fixture.id] ?? [], onWatch: watch, lastWatchedChannelID: lastWatchedChannelID)
+                }
+                .sheet(item: $pickerFixture, onDismiss: presentPendingMedia) { fixture in
+                    ChannelPickerSheet(fixture: fixture, resolved: resolved[fixture.id] ?? [], onWatch: watch, lastWatchedChannelID: lastWatchedChannelID)
+                }
             #if os(iOS) || os(visionOS)
                 .fullScreenCover(item: $playingMedia, onDismiss: reopenGame) { media in
                     FullScreenPlayerView(media: media)
@@ -174,21 +164,6 @@ struct SportsHubView: View {
                 }
             }
             .task(id: resolveKey(fixtures)) { await runResolve(fixtures) }
-        }
-    }
-
-    private var lockedState: some View {
-        ContentUnavailableView {
-            Label {
-                Text(PremiumFeature.sportsHub.title)
-            } icon: {
-                Image(systemName: "sportscourt")
-            }
-        } description: {
-            Text(PremiumFeature.sportsHub.subtitle)
-        } actions: {
-            Button("Unlock Sports Hub") { showPaywall = true }
-                .buttonStyle(.borderedProminent)
         }
     }
 

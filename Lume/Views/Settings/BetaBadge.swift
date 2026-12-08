@@ -3,8 +3,7 @@
 //  Lume
 //
 //  The small outlined "Beta" tag after a setting's title that marks a feature
-//  still in beta (Combined View, Group Duplicate Titles). Sits beside
-//  `PremiumBadge` when both apply.
+//  still in beta (Combined View, Group Duplicate Titles).
 //
 
 import SwiftUI
@@ -21,9 +20,6 @@ struct BetaBadge: View {
             .fixedSize()
     }
 
-    /// Same rule as `PremiumBadge`: the accent elsewhere, the row's own
-    /// foreground on tvOS, where the accent is white and vanishes on a focused
-    /// row.
     private static var style: AnyShapeStyle {
         #if os(tvOS)
             AnyShapeStyle(.primary)

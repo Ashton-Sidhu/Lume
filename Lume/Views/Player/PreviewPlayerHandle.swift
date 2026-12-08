@@ -10,6 +10,9 @@
 
 import KSPlayer
 import SwiftUI
+#if os(tvOS)
+    import AVKit
+#endif
 
 @MainActor @Observable
 final class PreviewPlayerHandle {
@@ -65,6 +68,13 @@ final class PreviewPlayerHandle {
             return coordinator
         }
 
+        #if os(macOS) || os(tvOS)
+            var aetherCoordinator: AetherEngineCoordinator? {
+                guard case let .aether(coordinator) = self else { return nil }
+                return coordinator
+            }
+        #endif
+
         func setMuted(_ muted: Bool) {
             switch self {
             case let .ks(coordinator): coordinator.isMuted = muted
@@ -99,6 +109,9 @@ final class PreviewPlayerHandle {
     var resolvedMedia: PlayableMedia?
     var coordinator: EngineCoordinator?
     var hasStarted = false
+    #if os(tvOS)
+        private var aetherMatchContentAtHandoff: Bool?
+    #endif
 
     /// Ignored while full screen owns the session: a preview tile mounting
     /// behind the cover must not replace the coordinator full screen adopted.
@@ -135,6 +148,10 @@ final class PreviewPlayerHandle {
     /// From here on the preview tile leaves its player alone.
     func handOffToFullScreen() {
         guard owner == .preview else { return }
+        #if os(tvOS)
+            // The preview surface leaves the window during handoff.
+            aetherMatchContentAtHandoff = aetherMatchContentEnabled
+        #endif
         owner = .fullScreen
     }
 
@@ -142,6 +159,9 @@ final class PreviewPlayerHandle {
         owner = .released
         coordinator = nil
         hasStarted = false
+        #if os(tvOS)
+            aetherMatchContentAtHandoff = nil
+        #endif
     }
 
     /// Stops the preview's session now rather than when its tile next
@@ -157,13 +177,28 @@ final class PreviewPlayerHandle {
 
     func canAdopt(_ selected: PlayableMedia, airPlayActive: Bool) -> Bool {
         guard owner == .preview, let coordinator else { return false }
+        #if os(macOS) || os(tvOS)
+            if let aether = coordinator.aetherCoordinator, !aether.canHandOffGuidePlayback { return false }
+        #endif
         return Self.canAdopt(
             engine: coordinator.engine,
             hasStarted: hasStarted,
             previewMediaID: media?.id,
             selectedMediaID: selected.id,
-            airPlayActive: airPlayActive
+            airPlayActive: airPlayActive,
+            aetherMatchContentEnabled: aetherMatchContentEnabled
         )
+    }
+
+    var aetherMatchContentEnabled: Bool {
+        #if os(tvOS)
+            guard AetherEngineOptions.load().matchContent else { return false }
+            return aetherMatchContentAtHandoff
+                ?? coordinator?.aetherCoordinator?.videoView?.window?.avDisplayManager.isDisplayCriteriaMatchingEnabled
+                ?? true
+        #else
+            return true
+        #endif
     }
 
     /// Whether full screen may take over the preview's running player for
@@ -174,11 +209,14 @@ final class PreviewPlayerHandle {
         hasStarted: Bool,
         previewMediaID: String?,
         selectedMediaID: String,
-        airPlayActive: Bool
+        airPlayActive: Bool,
+        aetherMatchContentEnabled: Bool = true
     ) -> Bool {
         guard hasStarted, let engine,
               previewMediaID == selectedMediaID else { return false }
-        return GuidePreviewPolicy.supportsHandoff(engine: engine, airPlayActive: airPlayActive)
+        return GuidePreviewPolicy.supportsHandoff(
+            engine: engine, airPlayActive: airPlayActive, aetherMatchContentEnabled: aetherMatchContentEnabled
+        )
     }
 }
 

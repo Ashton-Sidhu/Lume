@@ -29,10 +29,6 @@ extension RecordingPlaylistSource {
 extension RecordingServerStore {
     // MARK: - Availability
 
-    /// Whether a Record action belongs on this channel at all. Paired-but-lapsed
-    /// still shows it, behind the crown; a view-only account never does.
-    /// `playlistServed` skips the playlist-wide check for a caller that already
-    /// passed `supportsRecording(in:on:)` for this pairing.
     func supportsRecording(
         _ stream: LiveStream,
         in source: RecordingPlaylistSource,

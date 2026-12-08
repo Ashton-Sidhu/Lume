@@ -2,7 +2,7 @@
 //  HomeView.swift
 //  Lume
 //
-//  Default landing screen: Recently Watched, Favorites, For You (opt-in Pro recommendations),
+//  Default landing screen: Recently Watched, Favorites, For You (opt-in recommendations),
 //  Trending Movies/Series and the Trakt/Simkl/MDBList watchlists. Row order and visibility are
 //  user-configurable (Settings › Layout › Home, see HomeLayoutSettings); rows render only with content.
 //
@@ -78,11 +78,6 @@ struct HomeView: View {
     @State var trakt = TraktService.shared
     @State var simkl = SimklService.shared
     @State var mdblist = MDBListService.shared
-    /// "For You" is a Lume Pro feature; observed so the row appears/disappears
-    /// when entitlement changes.
-    @State var premium = PremiumManager.shared
-    // Observed so the For You row defers its (potentially heavy) recompute while
-    // the device is busy syncing — and retries automatically once it isn't.
     @State var indexing = ContentIndexingService.shared
     @State var epgSync = EPGSyncService.shared
     /// Observed for the Home empty-state check, which mirrors the Sports rail.
@@ -92,8 +87,6 @@ struct HomeView: View {
     @State private var playingMedia: PlayableMedia?
     @State private var showingSync = false
     @State private var showingSettings = false
-    /// Shown when a channel's "Start Multi-View" is picked without Lume Pro.
-    @State private var showingPaywall = false
     @Environment(DeepLinkRouter.self) var pathRouter: DeepLinkRouter?
     #if os(tvOS)
         @Environment(DeepLinkRouter.self) var router
@@ -262,7 +255,6 @@ struct HomeView: View {
                 warmSports()
             }
             .homePlayerCovers(playingMedia: $playingMedia, multiViewLaunch: multiViewLaunchSelection)
-            .paywall(isPresented: $showingPaywall, highlight: .multiView)
         }
         .recordActionFlow(observesWhileVisible: false) // once, for every rail's channel menu
     }
@@ -314,7 +306,7 @@ struct HomeView: View {
     /// per-section switches.
     func isSectionEnabled(_ section: HomeSection) -> Bool {
         section == .forYou
-            ? (recommendationsEnabled && premium.isPremium)
+            ? recommendationsEnabled
             : HomeLayoutSettings.isEnabled(section, disabledRaw: disabledSectionsRaw, enabledRaw: enabledSectionsRaw)
     }
 
@@ -507,15 +499,8 @@ struct HomeView: View {
 
     // MARK: - Playback
 
-    /// Opens Multi-View seeded with a channel from one of the rails, or the
-    /// paywall when the viewer isn't on Lume Pro. Mirrors `LiveTVView`'s pair of
-    /// the same name — the rails are a second entry point to the same feature.
     private func startMultiView(with stream: LiveStream) {
         guard let media = PlayableMedia.from(stream: stream, ownedByOneOf: playlists) else { return }
-        guard premium.isPremium else {
-            showingPaywall = true
-            return
-        }
         #if os(macOS)
             // The window is a singleton, so it cannot be built around a launch:
             // hand the channel over and let the grid adopt it on appear.

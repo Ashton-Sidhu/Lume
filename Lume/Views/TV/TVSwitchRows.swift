@@ -22,9 +22,6 @@
         /// Whether the playlist is in the resolved scope, for its sync state. In
         /// Combined every member is, while no row carries the checkmark.
         let isInScope: Bool
-        /// Locked by the free plan: the crown replaces the sync accessory, which
-        /// would only report a sync that can't run. The caller opens the paywall.
-        var isLocked = false
         let action: () -> Void
 
         var body: some View {
@@ -39,11 +36,7 @@
                             .truncationMode(.middle)
                     }
                     Spacer(minLength: 0)
-                    if isLocked {
-                        PremiumBadge()
-                    } else {
-                        PlaylistSyncAccessory(state: playlist.syncState(isActive: isInScope), size: 26)
-                    }
+                    PlaylistSyncAccessory(state: playlist.syncState(isActive: isInScope), size: 26)
                     if isActive {
                         TVSwitchRowCheckmark()
                     }
@@ -54,14 +47,9 @@
         }
     }
 
-    /// The Combined entry atop a playlist column: its members over the title,
-    /// a checkmark while it is in effect, and the plain crown while it is
-    /// locked behind Lume Pro. Never disabled — a locked or unconfigured
-    /// Combined still takes the press and opens the paywall or Settings.
     struct TVCombinedSwitchRow: View {
         let memberNames: [String]
         let isActive: Bool
-        let isLocked: Bool
         let action: () -> Void
 
         var body: some View {
@@ -76,9 +64,6 @@
                             .truncationMode(.tail)
                     }
                     Spacer(minLength: 0)
-                    if isLocked {
-                        TVSwitchRowGlyph(systemName: "crown", label: Text("Lume Pro"))
-                    }
                     if isActive {
                         TVSwitchRowCheckmark()
                     }

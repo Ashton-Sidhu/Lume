@@ -24,16 +24,11 @@ struct QuickSwitchRow<Item>: Identifiable {
     /// Whether the item is in effect for its sync state: every Combined member
     /// is, while no playlist row is current. A profile row is when current.
     let isInScope: Bool
-    /// Out of reach on the free plan — see `[Playlist].isLocked(_:isPremium:)`.
-    /// A locked row stays listed and opens the paywall instead of switching.
-    var isLocked = false
     let id: UUID
 }
 
 /// What picking the Combined entry on a switch surface does.
 enum CombinedSwitchAction: Equatable {
-    /// Combined is a Lume Pro feature: the paywall opens instead.
-    case paywall
     /// Fewer than two playlists are in it: Settings › Combined View opens.
     case configure
     case alreadyCurrent
@@ -46,63 +41,22 @@ struct QuickSwitchPlaylistColumn {
     let rows: [QuickSwitchRow<Playlist>]
     let isCombinedCurrent: Bool
     let combinedAction: CombinedSwitchAction
-    /// The members in priority order — even when Combined can't be entered,
-    /// so a lapsed config still reads as configured.
+    /// The members in priority order.
     let combinedMemberNames: [String]
 }
 
 // MARK: - Active playlist
 
 extension [Playlist] {
-    /// Resolves the stored selection (the raw `PlaylistSelectionStore.key` value)
-    /// to a concrete playlist, falling back to the oldest playlist when the
-    /// stored id is empty or no longer exists (e.g. the selected playlist was
-    /// deleted), or names a playlist the free plan has locked.
-    ///
-    /// The fallback is ordered rather than `first`: callers resolve against
-    /// their own unsorted `@Query` or fetch, whose order SQLite doesn't promise
-    /// to repeat, and the content tabs, the switchers and auto-sync all have to
-    /// land on the same playlist.
-    ///
-    /// The stored selection itself is left alone, so renewing Pro lands the
-    /// viewer back on the playlist they had picked.
-    func active(for storedID: String, isPremium: Bool? = nil) -> Playlist? {
-        unlocked(isPremium: isPremium).first { $0.id.uuidString == storedID } ?? oldest
+    /// Resolves the stored selection, falling back to the oldest playlist
+    /// when the selection is empty or its playlist no longer exists.
+    func active(for storedID: String) -> Playlist? {
+        first { $0.id.uuidString == storedID } ?? oldest
     }
 
-    /// The playlist added first — the free plan's one playlist, and the
-    /// fallback whenever the stored selection can't be used.
+    /// The playlist added first, regardless of fetch order.
     nonisolated var oldest: Playlist? {
         self.min { ($0.addedAt, $0.id.uuidString) < ($1.addedAt, $1.id.uuidString) }
-    }
-
-    /// Whether the plan puts `playlist` out of reach. The free plan includes one
-    /// playlist, the oldest; the rest still arrive — iCloud and Lume Cloud bring
-    /// over every playlist added on a device with Pro, or in Lume for Android —
-    /// and stay listed in Settings so they can be deleted or unlocked, but are
-    /// never selected, synced, searched or played.
-    ///
-    /// `isPremium` pins the plan (tests); nil reads `PremiumManager`. The same
-    /// goes for every plan-aware helper here.
-    func isLocked(_ playlist: Playlist, isPremium: Bool? = nil) -> Bool {
-        !PremiumManager.isPremium(isPremium) && playlist.id != oldest?.id
-    }
-
-    /// Whether a catalog row came from a playlist the plan locks, by the
-    /// playlist prefix on its id. An id no playlist owns isn't locked.
-    func isLocked(contentID: String, isPremium: Bool? = nil) -> Bool {
-        owner(ofContentID: contentID).map { isLocked($0, isPremium: isPremium) } ?? false
-    }
-
-    /// The playlists the plan can use: all of them with Pro, else the oldest.
-    func unlocked(isPremium: Bool? = nil) -> [Playlist] {
-        unlocked(premium: PremiumManager.isPremium(isPremium))
-    }
-
-    /// `unlocked(isPremium:)` with the plan already read, for callers off the
-    /// main actor.
-    nonisolated func unlocked(premium: Bool) -> [Playlist] {
-        premium ? self : (oldest.map { [$0] } ?? [])
     }
 
     /// The playlist that synced a piece of content. Every catalog id is
@@ -136,25 +90,22 @@ extension [Playlist] {
     /// Resolves the stored selection (the raw `PlaylistSelectionStore.key`
     /// value) to the scope every browse surface reads from.
     ///
-    /// `PlaylistSelectionStore.combined` resolves to the members only for a Pro
-    /// user with at least two of them. Otherwise it falls back on every read:
-    /// with Pro to the priority-1 member (or, with none, the oldest playlist);
-    /// on the free plan to the oldest playlist, the only one it unlocks.
-    /// The fallback is never written back: a lapsed subscription or a
-    /// temporarily removed member must not discard the selection or the config.
-    func scope(for selection: String?, isPremium: Bool) -> CatalogScope {
+    /// Combined uses its configured members when there are at least two.
+    /// With one member it falls back to that playlist, and with none to the
+    /// oldest playlist. The stored selection is preserved in either case.
+    func scope(for selection: String?) -> CatalogScope {
         let stored = selection ?? ""
         guard stored == PlaylistSelectionStore.combined else {
-            return active(for: stored, isPremium: isPremium).map { .isolated($0.id) } ?? .empty
+            return active(for: stored).map { .isolated($0.id) } ?? .empty
         }
         let members = combinedMembers
-        if isPremium, members.count >= 2 {
+        if members.count >= 2 {
             return .combined(members.map { (id: $0.id, tabs: $0.combinedTabs) })
         }
-        if isPremium, let first = members.first {
+        if let first = members.first {
             return .isolated(first.id)
         }
-        return active(for: "", isPremium: isPremium).map { .isolated($0.id) } ?? .empty
+        return active(for: "").map { .isolated($0.id) } ?? .empty
     }
 
     /// The scope's priority-1 member — the isolated playlist outside Combined.
@@ -190,24 +141,6 @@ extension [Playlist] {
     var namesByID: [UUID: String] {
         Dictionary(map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
-
-    /// The in-effect playlist's `id.uuidString`, or an empty string when there is
-    /// no playlist at all. Never compare a raw stored value instead — it can name
-    /// a deleted playlist.
-    func activeID(for storedID: String, isPremium: Bool? = nil) -> String {
-        active(for: storedID, isPremium: isPremium)?.id.uuidString ?? ""
-    }
-}
-
-// MARK: - Plan
-
-extension PremiumManager {
-    /// `override` when given, else the live plan. The plan-aware playlist
-    /// helpers take an optional rather than defaulting to `shared.isPremium`:
-    /// a default argument is evaluated outside the main actor.
-    static func isPremium(_ override: Bool?) -> Bool {
-        override ?? shared.isPremium
-    }
 }
 
 // MARK: - Resolver
@@ -217,13 +150,11 @@ enum QuickSwitchResolver {
 
     /// The playlist rows for a resolved scope. In Combined no single playlist
     /// is current; a Combined selection that fell back marks the playlist it
-    /// fell back to. Each row is also tagged with whether the plan locks it.
+    /// fell back to.
     static func playlistRows(
         _ playlists: [Playlist],
-        scope: CatalogScope,
-        isPremium: Bool? = nil
+        scope: CatalogScope
     ) -> [QuickSwitchRow<Playlist>] {
-        let isPremium = PremiumManager.isPremium(isPremium)
         let inScope = Set(scope.playlistIDs)
         let currentID = scope.isCombined ? nil : scope.primaryID
         return playlists.map { playlist in
@@ -231,7 +162,6 @@ enum QuickSwitchResolver {
                 item: playlist,
                 isCurrent: playlist.id == currentID,
                 isInScope: inScope.contains(playlist.id),
-                isLocked: playlists.isLocked(playlist, isPremium: isPremium),
                 id: playlist.id
             )
         }
@@ -241,31 +171,20 @@ enum QuickSwitchResolver {
     /// playlist rows, and which of them is current.
     static func playlistColumn(
         _ playlists: [Playlist],
-        scope: CatalogScope,
-        isPremium: Bool
+        scope: CatalogScope
     ) -> QuickSwitchPlaylistColumn {
         QuickSwitchPlaylistColumn(
-            rows: playlistRows(playlists, scope: scope, isPremium: isPremium),
+            rows: playlistRows(playlists, scope: scope),
             isCombinedCurrent: scope.isCombined,
-            combinedAction: combinedAction(playlists, scope: scope, isPremium: isPremium),
+            combinedAction: combinedAction(playlists, scope: scope),
             combinedMemberNames: playlists.combinedMembers.map(\.name)
         )
     }
 
-    /// What picking Combined does. It is offered to everyone; only a Pro user
-    /// with two or more members actually switches to it.
-    static func combinedAction(_ playlists: [Playlist], scope: CatalogScope, isPremium: Bool) -> CombinedSwitchAction {
-        guard isPremium else { return .paywall }
+    /// Combined needs at least two configured members.
+    static func combinedAction(_ playlists: [Playlist], scope: CatalogScope) -> CombinedSwitchAction {
         guard playlists.combinedMembers.count >= 2 else { return .configure }
         return scope.isCombined ? .alreadyCurrent : .switchToCombined
-    }
-
-    /// What Settings' Combined View row does: `.paywall` for a Free user with
-    /// nothing configured, where the page would only repeat it, otherwise
-    /// `.configure`. A lapsed subscriber's config stays reachable and editable;
-    /// only choosing Combined is gated.
-    static func combinedSettingsAction(_ playlists: [Playlist], isPremium: Bool) -> CombinedSwitchAction {
-        !isPremium && !playlists.contains(where: \.isCombinedMember) ? .paywall : .configure
     }
 
     // MARK: Profiles

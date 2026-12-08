@@ -10,9 +10,8 @@
 import Foundation
 
 /// How the tvOS Guide's now-playing hero appears above the timeline.
-/// `small` and `large` play the preview (Lume Pro; muted unless
-/// `PlayerSettings.tvGuidePreviewSoundKey` is on); without Pro, or
-/// with the system's video autoplay off, they keep their size and show the
+/// `small` and `large` play the preview (muted unless
+/// `PlayerSettings.tvGuidePreviewSoundKey` is on). When system video autoplay is off, they keep their size and show the
 /// channel's logo instead.
 nonisolated enum GuidePreviewMode: String, CaseIterable {
     /// The default: a short hero, leaving the guide two more rows.
@@ -105,13 +104,24 @@ nonisolated enum GuidePreviewPolicy {
     }
 
     /// Whether the preview's running player can be adopted by full screen.
-    /// VLCKit, LumeEngine and AetherEngine can't hand their session over, and AirPlay routes
-    /// full screen through a fresh AVPlayer, so those stop the preview first.
-    static func supportsHandoff(engine: PlayerEngineKind, airPlayActive: Bool) -> Bool {
+    /// AetherEngine can move its already-rendering view. On Apple TV, only
+    /// do so when Match Content is off: the preview never programs HDMI
+    /// display criteria, and changing its output role requires a new load.
+    static func supportsHandoff(
+        engine: PlayerEngineKind, airPlayActive: Bool, aetherMatchContentEnabled: Bool = true
+    ) -> Bool {
         guard !airPlayActive else { return false }
         switch engine {
         case .ksPlayer, .avPlayer: return true
-        case .vlcKit, .lumeEngine, .aetherEngine: return false
+        case .aetherEngine:
+            #if os(macOS)
+                return true
+            #elseif os(tvOS)
+                return !aetherMatchContentEnabled
+            #else
+                return false
+            #endif
+        case .vlcKit, .lumeEngine: return false
         }
     }
 }

@@ -493,6 +493,7 @@ public final class LumeAetherSession {
             sharedOutputRole: request.isSecondaryOutput ? .secondary : .primary
         )
         options.httpHeaders = request.httpHeaders
+        options.nativeRemoteHLSIngestFallback = request.nativeRemoteHLSIngestFallback
         options.preferredSubtitleLanguages = request.preferredSubtitleLanguages
         options.maxConcurrentSourceRequests = request.maxConcurrentSourceRequests
         options.liveStartupGraceSeconds = request.liveStartupGraceSeconds

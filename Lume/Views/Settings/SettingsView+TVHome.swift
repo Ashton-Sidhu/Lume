@@ -33,22 +33,10 @@ import SwiftUI
 
         private func toggleHomeSection(_ section: HomeSection) {
             if section == .forYou {
-                // "For You" is a Lume Pro feature — gate turning it on behind the
-                // paywall (disabling it is always allowed).
-                if !recommendationsEnabled, !premium.isPremium {
-                    presentPaywall(.recommendations)
-                    return
-                }
                 recommendationsEnabled.toggle()
                 return
             }
             let turningOn = !isHomeSectionEnabled(section)
-            // "Sports" is a Lume Pro feature — gate turning it on behind the
-            // paywall (disabling it is always allowed).
-            if turningOn, section == .sports, !premium.isPremium {
-                presentPaywall(.sportsHub)
-                return
-            }
             HomeLayoutSettings.setEnabled(
                 section, turningOn,
                 disabledRaw: &homeDisabledSectionsRaw,
@@ -120,13 +108,6 @@ import SwiftUI
                     Label(section.title, systemImage: section.systemImage)
                         .font(.system(size: TVSettingsMetrics.rowFontSize))
                         .foregroundStyle(enabled ? .primary : .secondary)
-
-                    // "For You" and "Sports" are Lume Pro features; badge them for
-                    // free users (Sideload/owned builds are always premium, so this
-                    // never shows).
-                    if section == .forYou || section == .sports, !premium.isPremium {
-                        PremiumBadge()
-                    }
                 }
             )
         }

@@ -30,6 +30,7 @@ struct EPGFrozenColumn: View {
     /// Seeds Multi-View from a channel's long-press menu. Unused on tvOS, for
     /// the same reason as `onSelectChannel`.
     var onStartMultiView: (EPGChannelRow) -> Void = { _ in }
+    var onHoverChannel: (EPGChannelRow, Bool) -> Void = { _, _ in }
 
     var body: some View {
         Color.clear
@@ -46,7 +47,8 @@ struct EPGFrozenColumn: View {
                     sync: sync,
                     virtualFocus: virtualFocus,
                     onSelectChannel: onSelectChannel,
-                    onStartMultiView: onStartMultiView
+                    onStartMultiView: onStartMultiView,
+                    onHoverChannel: onHoverChannel
                 )
                 .equatable()
                 .offset(y: -sync.mirror.y)
@@ -77,6 +79,7 @@ struct EPGColumnCells: View, Equatable {
     /// re-run the body.
     var onSelectChannel: (EPGChannelRow) -> Void = { _ in }
     var onStartMultiView: (EPGChannelRow) -> Void = { _ in }
+    var onHoverChannel: (EPGChannelRow, Bool) -> Void = { _, _ in }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.rows.count == rhs.rows.count
@@ -133,12 +136,16 @@ struct EPGColumnCells: View, Equatable {
             }
             .buttonStyle(EPGChannelButtonStyle(row: entry.row, metrics: metrics))
             .accessibilityLabel(Text(entry.row.name))
-            .liveChannelMenu(
-                stream: entry.row.stream,
-                isFavorite: entry.row.stream.isFavorite,
-                onToggleFavorite: { LiveChannelFavorites.toggle(entry.row.stream, in: modelContext) },
-                onStartMultiView: { onStartMultiView(entry.row) }
-            )
+            #if os(macOS)
+                .onHover { hovering in onHoverChannel(entry.row, hovering) }
+                .onDisappear { onHoverChannel(entry.row, false) }
+            #endif
+                .liveChannelMenu(
+                    stream: entry.row.stream,
+                    isFavorite: entry.row.stream.isFavorite,
+                    onToggleFavorite: { LiveChannelFavorites.toggle(entry.row.stream, in: modelContext) },
+                    onStartMultiView: { onStartMultiView(entry.row) }
+                )
         #endif
     }
 

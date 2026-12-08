@@ -36,7 +36,7 @@ extension HomeView {
     var recommendationsKey: String {
         let counts = "\(watchedMovies.count)-\(watchedSeries.count)-\(favoriteMovies.count)-\(favoriteSeries.count)"
         let visibility = restriction.visibilityToken
-        return "rec-\(recommendationsEnabled)-\(premium.isPremium)-\(isSyncBusy)-\(recommendationsRecalcToken)-\(counts)-\(catalogScope.token)-\(visibility)"
+        return "rec-\(recommendationsEnabled)-\(isSyncBusy)-\(recommendationsRecalcToken)-\(counts)-\(catalogScope.token)-\(visibility)"
     }
 
     /// True while a playlist sync, iCloud sync or EPG import is running. The For
@@ -55,7 +55,7 @@ extension HomeView {
     /// voted on since the list was computed. That live re-validation is what lets
     /// a vote remove a card without forcing a full re-rank.
     func loadRecommendations() async {
-        guard recommendationsEnabled, premium.isPremium else {
+        guard recommendationsEnabled else {
             recommendations = []
             return
         }

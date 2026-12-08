@@ -15,9 +15,6 @@
 
     struct TraktIntegrationView: View {
         @State private var trakt = TraktService.shared
-        /// Trakt is a Premium feature.
-        @State private var premium = PremiumManager.shared
-        @State private var showPaywall = false
         @Environment(\.openURL) private var openURL
         @Environment(\.modelContext) private var modelContext
 
@@ -32,7 +29,6 @@
                 }
             }
             .platformNavigationTitle("Trakt")
-            .paywall(isPresented: $showPaywall, highlight: .watchSync)
             .onDisappear {
                 // Stop polling if the user backs out mid-connect.
                 if !trakt.isConnected {
@@ -46,13 +42,9 @@
         private var connectSection: some View {
             Section {
                 Button {
-                    if premium.isPremium {
-                        trakt.connect()
-                    } else {
-                        showPaywall = true
-                    }
+                    trakt.connect()
                 } label: {
-                    Label("Connect Trakt Account", systemImage: premium.isPremium ? "link" : "crown")
+                    Label("Connect Trakt Account", systemImage: "link")
                 }
                 .disabled(trakt.isConnecting)
             } header: {

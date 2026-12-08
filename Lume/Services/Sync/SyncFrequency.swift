@@ -270,7 +270,7 @@ extension [Playlist] {
 
 extension Playlist {
     /// This playlist as `AutoSync.shouldSync` sees it, given the scope the
-    /// content tabs are showing (`[Playlist].scope(for:isPremium:)`).
+    /// content tabs are showing (`[Playlist].scope(for:)`).
     func autoSyncCandidate(in scope: CatalogScope) -> AutoSync.Candidate {
         AutoSync.Candidate(
             syncEnabled: syncEnabled,

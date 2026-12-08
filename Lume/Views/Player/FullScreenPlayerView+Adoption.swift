@@ -34,7 +34,8 @@ extension FullScreenPlayerView {
                   hasStarted: handle.hasStarted,
                   previewMediaID: handle.media?.id,
                   selectedMediaID: media.id,
-                  airPlayActive: airPlayActive
+                  airPlayActive: airPlayActive,
+                  aetherMatchContentEnabled: handle.aetherMatchContentEnabled
               ),
               let attempt = enginePriority.firstIndex(of: coordinator.engine)
         else { return nil }
@@ -57,8 +58,8 @@ extension FullScreenPlayerView {
     }
 
     /// Only for the attempt that adopted it, on the channel it was adopted
-    /// for: a fallback or a later return to that attempt builds its engine
-    /// fresh.
+    /// for: a fallback, a container retry or a later return to that attempt
+    /// builds its engine fresh.
     var adoptedKSCoordinator: KSVideoPlayer.Coordinator? {
         isAdoptedAttempt ? adoption?.coordinator.ksCoordinator : nil
     }
@@ -73,9 +74,16 @@ extension FullScreenPlayerView {
         return coordinator
     }
 
+    #if os(macOS) || os(tvOS)
+        var adoptedAetherCoordinator: AetherEngineCoordinator? {
+            isAdoptedAttempt ? adoption?.coordinator.aetherCoordinator : nil
+        }
+    #endif
+
     private var isAdoptedAttempt: Bool {
         guard let adoption else { return false }
         return adoption.engineAttempt == engineAttempt && adoption.mediaID == activeMedia.id
+            && liveContainerRetry.generation == 0
     }
 
     /// The adopted session is already playing the preview's resolved Stalker

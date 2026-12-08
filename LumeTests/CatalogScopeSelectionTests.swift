@@ -37,7 +37,7 @@ struct CatalogScopeSelectionTests {
     @Test func `an isolated scope marks its playlist current`() throws {
         let container = try makeProfileTestContainer()
         let playlists = try makePlaylists(["First", "Second"], in: container.mainContext)
-        let scope = playlists.scope(for: playlists[1].id.uuidString, isPremium: true)
+        let scope = playlists.scope(for: playlists[1].id.uuidString)
 
         let rows = QuickSwitchResolver.playlistRows(playlists, scope: scope)
 
@@ -48,25 +48,11 @@ struct CatalogScopeSelectionTests {
         let container = try makeProfileTestContainer()
         let playlists = try makePlaylists(["First", "Second"], in: container.mainContext)
         makeCombined(playlists)
-        let scope = playlists.scope(for: PlaylistSelectionStore.combined, isPremium: true)
+        let scope = playlists.scope(for: PlaylistSelectionStore.combined)
 
         let rows = QuickSwitchResolver.playlistRows(playlists, scope: scope)
 
         #expect(rows.allSatisfy { !$0.isCurrent })
-    }
-
-    /// Without Pro only the oldest playlist is unlocked, so a lapsed Combined
-    /// selection lands there rather than on its priority-1 member.
-    @Test func `a lapsed combined selection marks the oldest playlist current`() throws {
-        let container = try makeProfileTestContainer()
-        let playlists = try makePlaylists(["First", "Second"], in: container.mainContext)
-        makeCombined(playlists)
-        let scope = playlists.scope(for: PlaylistSelectionStore.combined, isPremium: false)
-
-        let rows = QuickSwitchResolver.playlistRows(playlists, scope: scope, isPremium: false)
-
-        #expect(rows.map(\.isCurrent) == [true, false])
-        #expect(rows.map(\.isLocked) == [false, true])
     }
 
     // MARK: - Single-playlist reads
@@ -75,7 +61,7 @@ struct CatalogScopeSelectionTests {
         let container = try makeProfileTestContainer()
         let playlists = try makePlaylists(["First", "Second"], in: container.mainContext)
         makeCombined(playlists)
-        let scope = playlists.scope(for: PlaylistSelectionStore.combined, isPremium: true)
+        let scope = playlists.scope(for: PlaylistSelectionStore.combined)
 
         #expect(playlists.primaryMember(of: scope)?.id == playlists[1].id)
         #expect(playlists.members(of: scope, for: .liveTV).map(\.id) == [playlists[0].id])
@@ -88,12 +74,12 @@ struct CatalogScopeSelectionTests {
         let playlists = try makePlaylists(["First", "Second"], in: container.mainContext)
         makeCombined(playlists)
 
-        let combined = playlists.scope(for: PlaylistSelectionStore.combined, isPremium: true)
-        let lapsed = playlists.scope(for: PlaylistSelectionStore.combined, isPremium: false)
+        let combined = playlists.scope(for: PlaylistSelectionStore.combined)
+        let isolated = playlists.scope(for: playlists[0].id.uuidString)
 
         #expect(!playlists.selectionTitle(for: combined).isEmpty)
         #expect(!playlists.map(\.name).contains(playlists.selectionTitle(for: combined)))
-        #expect(playlists.selectionTitle(for: lapsed) == "First")
+        #expect(playlists.selectionTitle(for: isolated) == "First")
         #expect(playlists.selectionTitle(for: .empty).isEmpty)
     }
 

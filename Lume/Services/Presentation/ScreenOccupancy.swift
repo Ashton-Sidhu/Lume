@@ -4,7 +4,7 @@
 //
 //  What is on screen over the browse root, for the alerts and sheets raised
 //  there: the rating prompt, the Lume Cloud notices and the pairing sheet.
-//  None of them can see the players, paywalls and sheets they must not land
+//  None of them can see the players and sheets they must not land
 //  over — those are presented from call sites all over the app — so each of
 //  those reports itself here.
 //
@@ -30,18 +30,8 @@ final class ScreenOccupancy {
         openPlayerCount > 0
     }
 
-    /// How many paywalls are on screen. Counted the same way and for the same
-    /// reason as players: `paywall(isPresented:)` has a dozen call sites, and
-    /// the browse root can see none of them.
-    private var openPaywallCount = 0
-
-    /// Whether a paywall is on screen right now.
-    var paywallIsVisible: Bool {
-        openPaywallCount > 0
-    }
-
     /// How many blocking sheets that the browse root cannot see are on screen.
-    /// Counted the same way as players and paywalls: Settings is raised from
+    /// Counted the same way as players: Settings is raised from
     /// the library toolbar, so the tab root has no binding for it. The root
     /// alerts above the browse root count here too, while they are up.
     private var openBlockingSheetCount = 0
@@ -67,9 +57,9 @@ final class ScreenOccupancy {
     private var rootNoticeOwner: UUID?
 
     /// Whether anything blocking is on screen. The one check for every alert
-    /// raised at the root, so none lands over a player, a paywall or a sheet.
+    /// raised at the root, so none lands over a player or a sheet.
     var isScreenBusy: Bool {
-        playerIsVisible || paywallIsVisible || blockingSheetIsVisible || browseRootIsCovered
+        playerIsVisible || blockingSheetIsVisible || browseRootIsCovered
     }
 
     /// `isScreenBusy` without the browse root's own presentations, for one the
@@ -79,9 +69,9 @@ final class ScreenOccupancy {
     /// does.
     var coversBrowseRoot: Bool {
         #if os(macOS)
-            paywallIsVisible || blockingSheetIsVisible || MacPlayerWindowRouter.shared.isInline
+            blockingSheetIsVisible || MacPlayerWindowRouter.shared.isInline
         #else
-            playerIsVisible || paywallIsVisible || blockingSheetIsVisible
+            playerIsVisible || blockingSheetIsVisible
         #endif
     }
 
@@ -103,16 +93,6 @@ final class ScreenOccupancy {
     /// A full-screen player or Multi-View grid closed.
     func notePlayerDisappeared() {
         openPlayerCount = max(0, openPlayerCount - 1)
-    }
-
-    // MARK: - Paywall
-
-    func notePaywallAppeared() {
-        openPaywallCount += 1
-    }
-
-    func notePaywallDismissed() {
-        openPaywallCount = max(0, openPaywallCount - 1)
     }
 
     // MARK: - Blocking sheets

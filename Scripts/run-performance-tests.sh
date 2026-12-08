@@ -16,8 +16,9 @@
 #   LUME_PERF_SIM   simulator name or UDID (default: newest available iPhone
 #                   running iOS 26.4 or later — 26.2 fails the deployment target)
 #   LUME_PERF_DD    derived data path (default: /tmp/lume-perf-dd)
-#   LUME_PERF_SPM   shared SwiftPM clone dir (default:
-#                   ~/Library/Developer/Lume-SharedSPM). A private
+#   LUME_PERF_SPM      override the shared SwiftPM checkout path for benchmarks.
+#   LUME_PACKAGE_CACHE override the shared SwiftPM download cache.
+# A private
 #                   -derivedDataPath without one re-clones the whole package
 #                   graph — KSPlayer's FFmpeg xcframeworks plus VLCKit's 865 MB
 #                   xcframework, 6.4 GB per build dir.
@@ -30,6 +31,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+source Scripts/xcode-storage.sh
 
 DERIVED_DATA="${LUME_PERF_DD:-/tmp/lume-perf-dd}"
 LOG_DIR="${DERIVED_DATA}/perf-logs"
@@ -75,7 +77,8 @@ xcodebuild test \
     -scheme LumePerformance \
     -destination "$DESTINATION" \
     -derivedDataPath "$DERIVED_DATA" \
-    -clonedSourcePackagesDirPath "${LUME_PERF_SPM:-$HOME/Library/Developer/Lume-SharedSPM}" \
+    -clonedSourcePackagesDirPath "${LUME_PERF_SPM:-$LUME_SHARED_SPM}" \
+    -packageCachePath "$LUME_PACKAGE_CACHE" \
     ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"} \
     >"$LOG_FILE" 2>&1
 STATUS=$?

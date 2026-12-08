@@ -39,7 +39,6 @@ protocol TitleGroupMovieDetail: View {
 struct VODSourcesKey: Equatable {
     let scope: CatalogScope
     let restriction: ContentRestriction
-    let isPremium: Bool
     let playlistIDs: [UUID]
 }
 
@@ -48,7 +47,6 @@ extension TitleGroupMovieDetail {
         VODSourcesKey(
             scope: catalogScope,
             restriction: contentRestriction,
-            isPremium: PremiumManager.isPremium(nil),
             playlistIDs: playlists.map(\.id)
         )
     }
@@ -62,7 +60,6 @@ extension TitleGroupMovieDetail {
             for: movie,
             scope: catalogScope,
             restriction: contentRestriction,
-            isPremium: PremiumManager.isPremium(nil),
             playlists: playlists,
             in: modelContext
         )
@@ -131,13 +128,12 @@ extension TitleGroupMovieDetail {
     }
 
     /// The copy the title was last watched on, while it can still be played
-    /// here: its playlist installed and unlocked, its category not restricted.
+    /// here: its playlist installed, its category not restricted.
     private var resumeRow: Movie? {
         guard let last = groupState.lastWatched, last.watchProgress > 1,
               !failedSourceIDs.contains(last.rowID),
               let lastRow = row(withID: last.rowID),
               playlists.owner(ofContentID: lastRow.id) != nil,
-              !playlists.isLocked(contentID: lastRow.id),
               !contentRestriction.hides(categoryID: lastRow.categoryId)
         else { return nil }
         return lastRow
@@ -230,7 +226,6 @@ extension TitleGroupSeriesDetail {
         VODSourcesKey(
             scope: catalogScope,
             restriction: contentRestriction,
-            isPremium: PremiumManager.isPremium(nil),
             playlistIDs: playlists.map(\.id)
         )
     }
@@ -258,7 +253,6 @@ extension TitleGroupSeriesDetail {
             for: series,
             scope: catalogScope,
             restriction: contentRestriction,
-            isPremium: PremiumManager.isPremium(nil),
             playlists: playlists,
             in: modelContext
         )
@@ -303,7 +297,7 @@ extension TitleGroupSeriesDetail {
     /// part-way through, and it can still be played here.
     var isResuming: Bool {
         let started = shown.id == groupState.lastWatched?.rowID || (nextEpisode?.watchProgress ?? 0) > 1
-        return started && seriesPlaylist != nil && !playlists.isLocked(contentID: shown.id)
+        return started && seriesPlaylist != nil
             && !failedSourceIDs.contains(shown.id)
     }
 

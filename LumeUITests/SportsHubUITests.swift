@@ -2,8 +2,7 @@ import XCTest
 
 /// Sports Hub tab smoke tests. Runs offline under `-ui-testing` (CloudKit off,
 /// auto-sync off, a seeded placeholder playlist so the app opens on the tab
-/// bar). Asserts the Sports tab renders — the Pro-locked state or the premium
-/// hub — that no blocking cover steals the screen, and that the Manage Teams
+/// bar). Exercises the hub and the Manage Teams sheet.
 /// sheet opens and dismisses.
 final class SportsHubUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -48,16 +47,8 @@ final class SportsHubUITests: XCTestCase {
     func testSportsTabRenders() {
         XCTAssertTrue(openSportsTab(), "Sports tab not reachable")
 
-        // Either the Pro-locked state ("Unlock Sports Hub") or the premium hub
-        // (a "Sports" nav bar, plus onboarding / Manage Teams) must appear —
-        // never a blank screen.
-        let unlock = app.buttons["Unlock Sports Hub"]
         let manage = app.buttons["Manage Teams"].firstMatch
-        let navBar = app.navigationBars["Sports"]
-        let rendered = unlock.waitForExistence(timeout: 5)
-            || manage.waitForExistence(timeout: 5)
-            || navBar.waitForExistence(timeout: 5)
-        XCTAssertTrue(rendered, "Sports tab showed neither the locked nor the hub state")
+        XCTAssertTrue(manage.waitForExistence(timeout: 5), "Sports Hub did not show Manage Teams")
     }
 
     func testNoBlockingCoverAppears() {
@@ -72,17 +63,14 @@ final class SportsHubUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.firstMatch.isHittable, "Tab bar is not interactive on Sports")
     }
 
-    func testManageTeamsSheetOpensAndDismisses() throws {
+    func testManageTeamsSheetOpensAndDismisses() {
         XCTAssertTrue(openSportsTab())
 
-        // Manage Teams is only reachable on the premium hub (toolbar button or
-        // onboarding card). On the free-tier locked state the paywall stands in
-        // for it, so skip rather than fail.
         let manage = app.buttons["Manage Teams"].firstMatch
-        try XCTSkipUnless(
-            manage.waitForExistence(timeout: 5),
-            "Sports Hub is Pro-locked; Manage Teams is unavailable"
-        )
+        guard manage.waitForExistence(timeout: 5) else {
+            XCTFail("Sports Hub did not show Manage Teams")
+            return
+        }
         manage.tap()
 
         let sheetNav = app.navigationBars["Manage Teams"]

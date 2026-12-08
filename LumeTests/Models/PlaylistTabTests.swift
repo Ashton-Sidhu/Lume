@@ -105,13 +105,13 @@ struct PlaylistTabTests {
 struct SettingsCategoryTests {
     @Test func `the root follows the shared order and groups`() {
         let visible = SettingsCategory.visible(hasConnectedServices: true)
-        #expect(visible.first == .premium)
-        #expect(visible.starts(with: [.premium, .profiles, .playlists, .epg, .library]))
+        #expect(visible.first == .profiles)
+        #expect(visible.starts(with: [.profiles, .playlists, .epg, .library]))
         #expect(visible.last == .developer)
 
         let grouped = SettingsCategory.grouped(hasConnectedServices: true)
         #expect(grouped.map(\.group) == SettingsCategoryGroup.allCases)
-        #expect(grouped.first?.categories == [.premium, .profiles])
+        #expect(grouped.first?.categories == [.profiles])
         #expect(grouped.first?.group.title == nil)
     }
 
@@ -144,39 +144,7 @@ struct SettingsCategoryTests {
     }
 }
 
-struct RecordingSettingsAccessTests {
-    @Test func `a free user with nothing paired hits the paywall on the server row`() {
-        let access = RecordingSettingsAccess(isUnlocked: false, hasServers: false, isPaired: false)
-        #expect(access.serverRowOpensPaywall)
-        #expect(access.serverRowShowsBadge)
-        #expect(!access.showsRecordingsRow)
-    }
-
-    @Test func `a lapsed subscriber keeps the paired server's page behind the crown`() {
-        let access = RecordingSettingsAccess(isUnlocked: false, hasServers: true, isPaired: true)
-        #expect(!access.serverRowOpensPaywall)
-        #expect(access.serverRowShowsBadge)
-        #expect(access.showsRecordingsRow)
-        #expect(access.recordingsRowOpensPaywall)
-    }
-
-    @Test func `an unusable server row alone still opens the page to remove it`() {
-        let access = RecordingSettingsAccess(isUnlocked: false, hasServers: true, isPaired: false)
-        #expect(!access.serverRowOpensPaywall)
-        #expect(!access.showsRecordingsRow)
-    }
-
-    @Test func `a subscriber opens everything without the crown`() {
-        let unpaired = RecordingSettingsAccess(isUnlocked: true, hasServers: false, isPaired: false)
-        #expect(!unpaired.serverRowOpensPaywall)
-        #expect(!unpaired.serverRowShowsBadge)
-        #expect(!unpaired.showsRecordingsRow)
-
-        let paired = RecordingSettingsAccess(isUnlocked: true, hasServers: true, isPaired: true)
-        #expect(paired.showsRecordingsRow)
-        #expect(!paired.recordingsRowOpensPaywall)
-    }
-
+struct RecordingSettingsTests {
     @Test func `the tvOS rail lists Recordings only once switched on`() {
         #expect(RecordingServerSetup.showsRecordingsInLiveTVRailKey == "lume.liveTV.showsRecordingsInRail")
         #expect(RecordingServerSetup.showsRecordingsInLiveTVRailDefault == false)

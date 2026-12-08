@@ -113,8 +113,7 @@ extension WhatsNewCatalog {
                     summary: text(
                         "whatsNew.1_7.multiView.summary",
                         "Watch up to four live channels at once."
-                    ),
-                    isPro: true
+                    )
                 ),
                 WhatsNewItem(
                     id: "1.7.channel-menu",
@@ -160,15 +159,6 @@ extension WhatsNewCatalog {
         WhatsNewRelease(
             version: AppVersion(1, 5),
             highlights: [
-                WhatsNewItem(
-                    id: "1.5.subscription",
-                    symbol: "crown",
-                    title: text("whatsNew.1_5.subscription.title", "Monthly Lume Pro"),
-                    summary: text(
-                        "whatsNew.1_5.subscription.summary",
-                        "Lume Pro is now a monthly subscription you can manage or cancel in Settings. Lifetime unlocks stay as they are."
-                    )
-                ),
                 WhatsNewItem(
                     id: "1.5.appearance",
                     symbol: "circle.lefthalf.filled",
@@ -297,8 +287,7 @@ extension WhatsNewCatalog {
                     summary: text(
                         "whatsNew.1_1.forYou.summary",
                         "Recommendations based on what you watch, which you can rate up or down."
-                    ),
-                    isPro: true
+                    )
                 ),
                 WhatsNewItem(
                     id: "1.1.home-layout",

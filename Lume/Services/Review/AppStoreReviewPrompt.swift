@@ -125,27 +125,14 @@ final class AppStoreReviewPrompt {
         /// `RequestReviewAction` is unavailable on tvOS as a type, and a stored
         /// one would fail that build with no caller at all.
         ///
-        /// The arm survives a suppressed fire: it is in-memory and dies with
-        /// the launch anyway, so discarding it because the user happened to
-        /// glance at the paywall would silently cost a moment they earned.
-        /// It is cleared only once the prompt is actually requested.
-        /// The whole policy is re-evaluated here, not just the process-local
-        /// suppressors. Minutes can pass between the arm and a safe moment —
-        /// long enough to open and close the paywall, which is exactly the
-        /// adjacency `recentPaywall` exists to prevent and which an arm-time
-        /// check alone would miss.
-        ///
-        /// - Returns: the reason the arm is still held, or `nil` when the sheet
-        ///   was requested — or when nothing was armed at all. The fire point
-        ///   needs it to tell a hold that time can lift from one that is fixed
-        ///   for the rest of the launch.
-        @discardableResult
-        func fireIfArmed(_ requestReview: RequestReviewAction) -> AppStoreReviewTrigger.Reason? {
-            guard let moment = armedMoment else { return nil }
+        /// Re-evaluates the policy at presentation time and clears the arm
+        /// when the system prompt is requested.
+        func fireIfArmed(_ requestReview: RequestReviewAction) {
+            guard let moment = armedMoment else { return }
 
             if isAutomatedRun {
                 Logger.review.debug("Review prompt held: automatedRun")
-                return nil
+                return
             }
 
             // `sessionWasHealthy` is left at its `true` default: a moment is
@@ -159,7 +146,7 @@ final class AppStoreReviewPrompt {
 
             if case let .skip(reason) = AppStoreReviewTrigger.verdict(for: inputs) {
                 Logger.review.debug("Review prompt held: \(reason.rawValue, privacy: .public)")
-                return reason
+                return
             }
 
             armedMoment = nil
@@ -168,31 +155,9 @@ final class AppStoreReviewPrompt {
             // sheet appeared, so this records an attempt, not a show.
             if persistsAttempts { store.recordAttempt(version: currentVersion) }
             requestReview()
-            return nil
         }
 
-        /// How long until the paywall-adjacency window lifts, for a fire point
-        /// that has just been held by `.recentPaywall` — the one hold that
-        /// clears on its own inside a launch, so it earns a single
-        /// precisely-timed retry rather than a poll.
-        var paywallRetryDelay: Duration? {
-            guard let dismissedAt = store.paywallDismissedAt else { return nil }
-            let window = AppStoreReviewTrigger.paywallSuppressionHours * 60 * 60
-            let remaining = window - Date().timeIntervalSince(dismissedAt)
-            guard remaining > 0 else { return nil }
-            // Over-waits by a second: there is only one retry, and a wake that
-            // lands a hair short of the window would spend it on a re-decline.
-            return .seconds(remaining + 1)
-        }
     #endif
-
-    // MARK: - Paywall
-
-    /// A paywall was dismissed, opening the window the policy keeps clear of
-    /// it.
-    func notePaywallDismissed() {
-        store.recordPaywallDismissal()
-    }
 
     // MARK: - Launch
 
@@ -214,8 +179,7 @@ final class AppStoreReviewPrompt {
     // MARK: - Inputs the policy cannot see
 
     /// The one suppressor that is about *this process* rather than the user's
-    /// history, so it cannot be an `Inputs` field. Everything datable — the
-    /// paywall window included — lives in the policy where tests can reach it.
+    /// history, so it cannot be an `Inputs` field.
     ///
     /// A stray system alert breaks LumeUITests non-deterministically, and since
     /// every UI test selects by English literal the failure reads as "gear not

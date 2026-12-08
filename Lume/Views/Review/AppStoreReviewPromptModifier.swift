@@ -51,7 +51,7 @@ extension View {
         private static let settleDelay: Duration = .seconds(1)
 
         /// Reading the occupancy here is what subscribes this view to
-        /// a player or paywall opening and closing anywhere in the app — none of
+        /// a player or sheet opening and closing anywhere in the app — none of
         /// which the browse root can see for itself.
         ///
         /// `isArmed` is part of the condition rather than only a guard inside
@@ -78,17 +78,6 @@ extension View {
                     try? await Task.sleep(for: Self.settleDelay)
                     guard !Task.isCancelled else { return }
 
-                    // A hold is re-offered for `recentPaywall` alone: every
-                    // other reason is fixed for this launch — a version match,
-                    // a spent budget, a 120-day floor — so a second look would
-                    // re-read the counters only to decline again.
-                    guard let reason = AppStoreReviewPrompt.shared.fireIfArmed(requestReview),
-                          reason == .recentPaywall,
-                          let retryDelay = AppStoreReviewPrompt.shared.paywallRetryDelay
-                    else { return }
-
-                    try? await Task.sleep(for: retryDelay)
-                    guard !Task.isCancelled else { return }
                     AppStoreReviewPrompt.shared.fireIfArmed(requestReview)
                 }
         }

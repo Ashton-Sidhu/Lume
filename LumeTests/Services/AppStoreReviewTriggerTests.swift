@@ -51,8 +51,7 @@ final class AppStoreReviewTriggerTests {
         lastPromptedVersion: String? = nil,
         sessionWasHealthy: Bool = true,
         isAppStoreBuild: Bool = true,
-        isChildProfileActive: Bool = false,
-        paywallDismissedAt: Date? = nil
+        isChildProfileActive: Bool = false
     ) -> AppStoreReviewTrigger.Inputs {
         AppStoreReviewTrigger.Inputs(
             completedTitles: AppStoreReviewTrigger.completionThreshold,
@@ -65,7 +64,6 @@ final class AppStoreReviewTriggerTests {
             sessionWasHealthy: sessionWasHealthy,
             isAppStoreBuild: isAppStoreBuild,
             isChildProfileActive: isChildProfileActive,
-            paywallDismissedAt: paywallDismissedAt,
             now: now
         )
     }
@@ -266,22 +264,6 @@ final class AppStoreReviewTriggerTests {
         #expect(AppStoreReviewTrigger.verdict(for: inputs) == .skip(.unhealthyPlayback))
     }
 
-    @Test func `a recently dismissed paywall never asks`() {
-        let inputs = engagedInputs(paywallDismissedAt: now.addingTimeInterval(-30 * 60))
-        #expect(AppStoreReviewTrigger.verdict(for: inputs) == .skip(.recentPaywall))
-    }
-
-    @Test func `the paywall window expires`() {
-        let elapsed = (AppStoreReviewTrigger.paywallSuppressionHours + 1) * 60 * 60
-        let inputs = engagedInputs(paywallDismissedAt: now.addingTimeInterval(-elapsed))
-        #expect(AppStoreReviewTrigger.verdict(for: inputs) == .ask)
-    }
-
-    @Test func `a paywall that was never opened does not suppress`() {
-        let inputs = engagedInputs(paywallDismissedAt: nil)
-        #expect(AppStoreReviewTrigger.verdict(for: inputs) == .ask)
-    }
-
     // MARK: - Persistence
 
     @Test func `counts each launch once and seeds the install date only once`() throws {
@@ -387,20 +369,5 @@ final class AppStoreReviewPromptTests {
         let (prompt, _) = try makePrompt()
         prompt.noteSessionEnded(health: .healthy, isChildProfileActive: false)
         #expect(prompt.isArmed == false)
-    }
-
-    /// The reason `recentPaywall` was moved into the policy: a paywall closed
-    /// between the arm and the fire has to be able to hold it back, and the
-    /// arm has to survive that hold rather than being spent on it.
-    @Test func `a paywall closed after arming still blocks the fire`() throws {
-        let prompt = try makeEngaged()
-        prompt.noteSessionEnded(health: .healthy, isChildProfileActive: false)
-        #expect(prompt.isArmed)
-
-        prompt.notePaywallDismissed()
-
-        // Still armed, and still inside the window — the fire point re-runs the
-        // policy, so it will decline until the window passes.
-        #expect(prompt.isArmed)
     }
 }

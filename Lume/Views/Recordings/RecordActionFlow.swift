@@ -3,7 +3,7 @@
 //  Lume
 //
 //  The shared Record / Schedule / Stop flow every recording entry point runs
-//  through: the Lume Pro gate, the duration choice for a channel without guide
+//  through: the duration choice for a channel without guide
 //  data, and the toast or alert that reports the outcome. A screen installs it
 //  once with `.recordActionFlow()`; the views beneath reach it through
 //  `@Environment(\.recordChannel)`. Where no flow is installed the action is
@@ -14,12 +14,10 @@
 import SwiftData
 import SwiftUI
 
-/// What a channel's Record control shows, or why it opens the paywall.
+/// What a channel's Record control shows.
 enum RecordChannelState: Equatable {
     case record
     case stop(ServerRecording)
-    /// Paired, but Lume Pro has lapsed: the control carries the crown.
-    case locked
 }
 
 /// What a guide programme's record action shows.
@@ -28,9 +26,6 @@ enum RecordProgrammeState: Equatable {
     case schedule
     case cancel(ServerRecording)
     case stop(ServerRecording)
-    /// Paired, but Lume Pro has lapsed: Record or Schedule Recording behind
-    /// the crown.
-    case locked(RecordingRequestPlanner.ProgrammeTiming)
 }
 
 /// Record / Stop for a channel, handed down by `.recordActionFlow()`.
@@ -41,13 +36,12 @@ struct RecordChannelAction: Equatable {
     /// `nil` when the channel can't be recorded at all: no paired server, a
     /// playlist kind without standalone stream URLs, a channel the paired
     /// Dispatcharr doesn't serve, or a view-only account. Reads the store, so the
-    /// view that calls it follows pairing, Pro and recording changes.
+    /// view that calls it follows pairing and recording changes.
     func channelState(for stream: LiveStream) -> RecordChannelState? {
         let store = model.store
         guard let owner = model.recordableOwner(of: stream, in: context),
               store.supportsRecording(stream, in: owner, playlistServed: true)
         else { return nil }
-        guard store.isUnlocked else { return .locked }
         let ref = RecordingSourceRef(playlistID: owner.id, streamID: stream.id)
         // Only a capture running now turns Record into Stop; a schedule for
         // later tonight is cancelled from its programme, not from here.
@@ -75,7 +69,6 @@ struct RecordChannelAction: Equatable {
         case .live:
             break
         }
-        guard store.isUnlocked else { return .locked(timing) }
         let ref = RecordingSourceRef(playlistID: owner.id, streamID: stream.id)
         if let pending = store.pendingRecording(forSourceRef: ref, programme: programme) {
             return store.cancelsRatherThanStops(pending) ? .cancel(pending) : .stop(pending)
@@ -84,15 +77,10 @@ struct RecordChannelAction: Equatable {
     }
 
     /// Whether channels of the playlist can be recorded at all, for a hint
-    /// that speaks for the whole list. Locked still counts, so Pro doesn't
-    /// change it.
+    /// that speaks for the whole list.
     func offersRecording(inPlaylist playlistID: UUID) -> Bool {
         model.recordableOwner(ofPlaylist: playlistID, in: context) != nil
             && model.store.pairedCapabilities?.readOnly != true
-    }
-
-    func showPaywall() {
-        model.showsPaywall = true
     }
 
     /// Stops the channel's running recording, or records what's on air now.
@@ -127,12 +115,6 @@ struct RecordChannelAction: Equatable {
 }
 
 extension RecordChannelAction {
-    /// The locked state's text cue for a confirmation dialog, which drops the
-    /// record item's crown glyph; `nil` in every other state.
-    func lockedDialogMessage(for stream: LiveStream) -> Text? {
-        channelState(for: stream) == .locked ? Text("Recording requires Lume Pro.") : nil
-    }
-
     #if os(tvOS)
         /// Record / Stop Recording as a VoiceOver custom action, or `nil` when
         /// the channel can't be recorded.
@@ -245,7 +227,6 @@ struct RecordDurationRequest: Identifiable {
 final class RecordActionFlowModel {
     var durationRequest: RecordDurationRequest?
     var failure: RecordActionFailure?
-    var showsPaywall = false
     var toast: RecordActionToast?
 
     @ObservationIgnored let store: RecordingServerStore
@@ -317,10 +298,6 @@ final class RecordActionFlowModel {
     // MARK: Actions
 
     func toggle(_ stream: LiveStream, in context: ModelContext) {
-        guard store.isUnlocked else {
-            showsPaywall = true
-            return
-        }
         guard let playlist = playlist(for: stream, in: context) else { return }
         if let running = store.activeRecording(for: stream, in: playlist) {
             stop(running)
@@ -330,10 +307,6 @@ final class RecordActionFlowModel {
     }
 
     func recordAiring(_ stream: LiveStream, in context: ModelContext) {
-        guard store.isUnlocked else {
-            showsPaywall = true
-            return
-        }
         guard let playlist = playlist(for: stream, in: context) else { return }
         recordNow(stream, playlist: playlist, programme: airingProgramme(on: stream, in: context))
     }
@@ -418,8 +391,6 @@ final class RecordActionFlowModel {
                 let toast = try await action()
                 self.toast = toast
                 AccessibilityNotification.Announcement(toast.message).post()
-            } catch .premiumRequired {
-                showsPaywall = true
             } catch .durationRequired {
                 onDurationRequired?()
             } catch .server(.cancelled) {
@@ -444,7 +415,7 @@ private struct RecordActionFlowModifier: ViewModifier {
         content
             .environment(\.recordChannel, RecordChannelAction(model: model, context: modelContext))
             // Only while a Record item could actually show.
-            .observesRecordingServerWhileVisible(isActive: observesWhileVisible && store.isPaired && store.isUnlocked)
+            .observesRecordingServerWhileVisible(isActive: observesWhileVisible && store.isPaired)
             .confirmationDialog(
                 "Record for How Long?",
                 isPresented: durationDialogPresented,
@@ -469,7 +440,6 @@ private struct RecordActionFlowModifier: ViewModifier {
             } message: { failure in
                 Text(failure.error.localizedDescription)
             }
-            .paywall(isPresented: $model.showsPaywall, highlight: .recordingServer)
             .overlay(alignment: toastPlacement.alignment) {
                 RecordActionToastView(model: model, placement: toastPlacement)
             }

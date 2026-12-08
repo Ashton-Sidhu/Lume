@@ -16,7 +16,7 @@ import SwiftUI
 struct ChannelsList: View {
     let scope: LiveChannelScope
     let catalogScope: CatalogScope
-    /// Seeds Multi-View with this channel, gated on Lume Pro by the host.
+    /// Seeds Multi-View with this channel.
     let onStartMultiView: (LiveStream) -> Void
     let onPlay: (LiveStream) -> Void
     @Environment(\.modelContext) private var modelContext

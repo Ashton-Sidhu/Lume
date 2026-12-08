@@ -180,7 +180,7 @@ final class LumeEngineCoordinator: NSObject, ObservableObject {
         reportedFailure = false
         // After `tearDown` (which closes any previous session) so a reload counts
         // as its own startup attempt rather than extending the last one.
-        PlaybackQoE.shared.beginStartup(engine: .lumeEngine, isLive: media.isLive)
+        PlaybackQoE.shared.beginStartup(engine: .lumeEngine, isLive: media.isLive, liveContainer: media.liveContainerChoice)
 
         let session = PlayerSession(configuration: makeConfiguration(for: media))
         self.session = session

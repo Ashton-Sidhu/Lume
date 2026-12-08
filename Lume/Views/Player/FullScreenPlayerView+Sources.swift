@@ -38,10 +38,10 @@ extension FullScreenPlayerView {
     }
 
     /// Whether an engine that can't start the stream reports it to the host
-    /// rather than showing its own error: another engine is left to try, or
-    /// another version of the title.
+    /// rather than showing its own error: the channel's other live container,
+    /// another engine, or another version of the title is left to try.
     var reportsStartupFailure: Bool {
-        hasFallbackEngine || sourceSession.canRecoverFromFailure || handsOffSourceFailure
+        hasLiveContainerRetry || hasFallbackEngine || sourceSession.canRecoverFromFailure || handsOffSourceFailure
     }
 
     /// The detail screen that opened this stream offers other sources of the

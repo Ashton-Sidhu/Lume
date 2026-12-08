@@ -14,9 +14,6 @@
 
     struct TVMDBListIntegrationView: View {
         @State private var mdblist = MDBListService.shared
-        /// MDBList sync is a Premium feature.
-        @State private var premium = PremiumManager.shared
-        @State private var showPaywall = false
         @Environment(\.modelContext) private var modelContext
 
         var body: some View {
@@ -31,7 +28,6 @@
                     connect
                 }
             }
-            .paywall(isPresented: $showPaywall, highlight: .watchSync)
         }
 
         private var connect: some View {
@@ -42,14 +38,10 @@
                     .padding(.horizontal, TVSettingsMetrics.rowHPadding)
 
                 Button {
-                    if premium.isPremium {
-                        mdblist.connect(into: modelContext)
-                    } else {
-                        showPaywall = true
-                    }
+                    mdblist.connect(into: modelContext)
                 } label: {
                     HStack(spacing: 16) {
-                        Image(systemName: premium.isPremium ? "link" : "crown")
+                        Image(systemName: "link")
                             .font(.system(size: 22, weight: .medium))
                         Text("Connect MDBList Account")
                         Spacer(minLength: 0)

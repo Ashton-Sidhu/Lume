@@ -55,7 +55,11 @@ struct PreviewPlayerHandleTests {
 
     @Test(arguments: PlayerEngineKind.allCases)
     func `follows engine handoff support`(engine: PlayerEngineKind) {
-        let supported = engine == .ksPlayer || engine == .avPlayer
+        #if os(macOS)
+            let supported = engine == .ksPlayer || engine == .avPlayer || engine == .aetherEngine
+        #else
+            let supported = engine == .ksPlayer || engine == .avPlayer
+        #endif
         #expect(canAdopt(engine: engine) == supported)
         #expect(!canAdopt(engine: engine, airPlayActive: true))
     }
@@ -175,7 +179,7 @@ struct PreviewPlayerHandleTests {
             #expect(!aether.isSame(as: .ks(KSVideoPlayer.Coordinator())))
         }
 
-        @Test func `a started AetherEngine preview is never adopted`() {
+        @Test func `a started AetherEngine preview still needs a display-ready picture`() {
             let handle = PreviewPlayerHandle()
             handle.register(media: media("a"), resolved: media("a"), coordinator: .aether(AetherEngineCoordinator()))
             handle.markStarted()

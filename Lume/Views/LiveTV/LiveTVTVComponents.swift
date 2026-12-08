@@ -19,7 +19,7 @@
         /// The active playlist's source, so an empty list can say *why* it is
         /// empty rather than tell a WebDAV user to sync again.
         let sourceType: PlaylistSourceType?
-        /// Seeds Multi-View with this channel, gated on Lume Pro by the host.
+        /// Seeds Multi-View with this channel.
         let onStartMultiView: (LiveStream) -> Void
         let onPlay: (LiveStream) -> Void
         @Environment(\.modelContext) private var modelContext
@@ -348,7 +348,6 @@
         /// list or guide until a category is picked again. Never persisted,
         /// so a launch always opens on the rail's own selection.
         @State private var showsRecordings = false
-        @State private var showingRecordingsPaywall = false
 
         /// The rail offers the entry: switched on, with a server paired.
         private var offersRecordings: Bool {
@@ -356,7 +355,7 @@
         }
 
         private var recordingsShown: Bool {
-            showsRecordings && offersRecordings && recordingStore.isUnlocked
+            showsRecordings && offersRecordings
         }
 
         var body: some View {
@@ -382,7 +381,6 @@
                 }
             }
             .environment(focusRegions)
-            .paywall(isPresented: $showingRecordingsPaywall, highlight: .recordingServer)
             .onChange(of: offersRecordings) { _, offered in
                 // Switched off or unpaired while picked: back to the rail's
                 // selected category, and no stale pick should it return.
@@ -398,13 +396,8 @@
 
         private var recordingsEntry: TVCategoryRailRecordingsEntry? {
             guard offersRecordings else { return nil }
-            let isLocked = !recordingStore.isUnlocked
-            return TVCategoryRailRecordingsEntry(isSelected: recordingsShown, isLocked: isLocked) {
-                if isLocked {
-                    showingRecordingsPaywall = true
-                } else {
-                    showsRecordings = true
-                }
+            return TVCategoryRailRecordingsEntry(isSelected: recordingsShown) {
+                showsRecordings = true
             }
         }
 

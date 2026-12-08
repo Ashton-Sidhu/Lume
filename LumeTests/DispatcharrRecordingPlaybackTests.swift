@@ -40,7 +40,6 @@ struct DispatcharrRecordingPlaybackTests {
         let store = RecordingServerStore(
             configService: configService,
             makeBackend: { _ in backend },
-            isFeatureUnlocked: { _ in true },
             now: { [now] in now },
             progressDefaults: progressDefaults
         )

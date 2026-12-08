@@ -42,14 +42,9 @@
         @Environment(\.modelContext) private var modelContext
         @AppStorage(PlaylistSelectionStore.key) private var selectedPlaylistID: String = ""
         @AppStorage(SyncFrequency.storageKey) private var syncFrequencyRaw: String = SyncFrequency.defaultValue.rawValue
-        @State private var premium = PremiumManager.shared
 
         /// A profile awaiting PIN entry before the switch goes through.
         @State private var pendingSwitch: UserProfile?
-        /// Presented from here rather than after closing: the modal is a plain
-        /// overlay, and when the paywall closes focus comes back to the
-        /// row it left — unlocked, if the viewer just subscribed.
-        @State private var showsPaywall = false
 
         @FocusState private var focus: FocusTarget?
 
@@ -63,8 +58,7 @@
         var body: some View {
             let switchColumn = QuickSwitchResolver.playlistColumn(
                 playlists,
-                scope: scope,
-                isPremium: premium.isPremium
+                scope: scope
             )
             let profileRows = resolvedProfileRows
             let focusTarget = initialFocus(playlists: switchColumn, profiles: profileRows)
@@ -100,7 +94,6 @@
             .defaultFocus($focus, focusTarget, priority: .userInitiated)
             .onAppear { landInitialFocus(focusTarget) }
             .onExitCommand(perform: close)
-            .paywall(isPresented: $showsPaywall, highlight: .multiplePlaylists)
             .pinPrompt(target: $pendingSwitch) { profile in
                 guard let profileManager else { return }
                 close()
@@ -123,8 +116,7 @@
                 } else {
                     TVCombinedSwitchRow(
                         memberNames: entries.combinedMemberNames,
-                        isActive: entries.isCombinedCurrent,
-                        isLocked: entries.combinedAction == .paywall
+                        isActive: entries.isCombinedCurrent
                     ) {
                         selectCombined(entries.combinedAction)
                     }
@@ -134,8 +126,7 @@
                         TVPlaylistSwitchRow(
                             playlist: row.item,
                             isActive: row.isCurrent,
-                            isInScope: row.isInScope,
-                            isLocked: row.isLocked
+                            isInScope: row.isInScope
                         ) {
                             select(playlist: row)
                         }
@@ -255,15 +246,9 @@
             router.isQuickSwitchPresented = false
         }
 
-        /// Picking the active row just closes the modal; a locked one opens the
-        /// paywall over it, so the modal is still there when the paywall closes.
         private func select(playlist row: QuickSwitchRow<Playlist>) {
             guard !row.isCurrent else {
                 close()
-                return
-            }
-            guard !row.isLocked else {
-                showsPaywall = true
                 return
             }
             close()
@@ -291,8 +276,6 @@
 
         private func selectCombined(_ action: CombinedSwitchAction) {
             switch action {
-            case .paywall:
-                showsPaywall = true
             case .configure:
                 close()
                 router.pendingSettingsRoute = .combinedView

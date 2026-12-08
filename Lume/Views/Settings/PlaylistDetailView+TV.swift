@@ -42,7 +42,6 @@ import SwiftUI
             .fullScreenCover(isPresented: $showSync) {
                 SyncActivityView()
             }
-            .paywall(isPresented: $showPaywall, highlight: .multiplePlaylists)
         }
 
         var tvServerSection: some View {

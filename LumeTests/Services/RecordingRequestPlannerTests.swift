@@ -407,10 +407,4 @@ struct RecordingRequestPlannerTests {
             #expect(type.supportsRecording)
         }
     }
-
-    @Test func `recording server is a premium feature`() {
-        #expect(PremiumFeature.allCases.contains(.recordingServer))
-        #expect(PremiumFeature.recordingServer.title.key == "Recording Server")
-        #expect(PremiumFeature.recordingServer.systemImage == "record.circle")
-    }
 }

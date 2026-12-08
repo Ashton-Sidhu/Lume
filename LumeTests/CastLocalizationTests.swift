@@ -36,9 +36,7 @@ struct CastLocalizationTests {
         "player.cast.unavailable.needs-resolution",
         "player.cast.unavailable.protocol",
         "player.cast.unavailable.recording",
-        "player.cast.volume",
-        "premium.chromecast.subtitle",
-        "premium.chromecast.title"
+        "player.cast.volume"
     ]
 
     /// Keys whose value takes the Chromecast's name.

@@ -26,23 +26,10 @@ struct ScreenOccupancyTests {
         #expect(occupancy.playerIsVisible == false)
     }
 
-    @Test func `a presented paywall is not a safe moment`() {
-        let occupancy = ScreenOccupancy()
-        #expect(occupancy.paywallIsVisible == false)
-
-        occupancy.notePaywallAppeared()
-        #expect(occupancy.paywallIsVisible)
-
-        occupancy.notePaywallDismissed()
-        #expect(occupancy.paywallIsVisible == false)
-    }
-
     @Test func `an unbalanced close cannot drive a count negative`() {
         let occupancy = ScreenOccupancy()
         occupancy.notePlayerDisappeared()
-        occupancy.notePaywallDismissed()
         #expect(occupancy.playerIsVisible == false)
-        #expect(occupancy.paywallIsVisible == false)
     }
 
     @Test func `the screen is busy while anything blocking is up`() {
@@ -53,10 +40,6 @@ struct ScreenOccupancyTests {
         occupancy.notePlayerAppeared()
         #expect(occupancy.isScreenBusy)
         occupancy.notePlayerDisappeared()
-
-        occupancy.notePaywallAppeared()
-        #expect(occupancy.isScreenBusy)
-        occupancy.notePaywallDismissed()
 
         occupancy.noteBlockingSheetAppeared()
         #expect(occupancy.isScreenBusy)
@@ -95,10 +78,6 @@ struct ScreenOccupancyTests {
         occupancy.noteBlockingSheetAppeared()
         #expect(occupancy.coversBrowseRoot)
         occupancy.noteBlockingSheetDismissed()
-
-        occupancy.notePaywallAppeared()
-        #expect(occupancy.coversBrowseRoot)
-        occupancy.notePaywallDismissed()
 
         occupancy.notePlayerAppeared()
         #expect(occupancy.coversBrowseRoot)

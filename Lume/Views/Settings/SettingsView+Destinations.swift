@@ -28,7 +28,6 @@ import SwiftUI
 
         var body: some View {
             switch category {
-            case .premium: PremiumPlanView()
             case .profiles: ManageProfilesView()
             case .playlists: PlaylistsSettingsView()
             case .epg: EPGSettingsView()

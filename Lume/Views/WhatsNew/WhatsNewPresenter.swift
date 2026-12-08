@@ -50,7 +50,7 @@ private struct WhatsNewPresenter: ViewModifier {
                     WhatsNewCoordinator.shared.deferToNextLaunch()
                 }
             }
-            // Reported like Settings and the paywall, so the rating prompt and
+            // Reported like Settings, so the rating prompt and
             // the root notices wait for the sheet.
             .onChange(of: presented?.id) { old, new in
                 if old == nil, new != nil {

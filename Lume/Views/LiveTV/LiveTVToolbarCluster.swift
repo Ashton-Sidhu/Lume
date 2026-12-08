@@ -21,13 +21,6 @@ nonisolated enum LiveTVToolbarSettings {
 }
 
 extension View {
-    /// Adds the Recordings button (once a recording server is paired) and the
-    /// Multi-View button (when `multiViewAvailable`) as one cluster. Recordings
-    /// without Lume Pro carries the crown and opens the paywall;
-    /// `openMultiView` runs Multi-View's own Lume Pro gate. `switcherTitle` is
-    /// the playlist switcher's title when the bar shows one — it competes for
-    /// the same room. tvOS has no toolbar: it reaches both from the Live TV
-    /// rail and the Guide.
     @ViewBuilder
     func liveTVToolbarCluster(
         multiViewAvailable: Bool,
@@ -54,9 +47,7 @@ extension View {
         let openMultiView: () -> Void
 
         @State private var store = RecordingServerStore.shared
-        @State private var premium = PremiumManager.shared
         @State private var showingRecordings = false
-        @State private var showingPaywall = false
         /// Written only when the width crosses `crampedBelowWidth`, so a live
         /// window resize rebuilds the toolbar once, not every frame.
         @State private var isCramped = false
@@ -93,7 +84,6 @@ extension View {
                 .toolbar { cluster }
                 .background { crampedWidthReader }
                 .recordingsLibrarySheet(isPresented: $showingRecordings)
-                .paywall(isPresented: $showingPaywall, highlight: .recordingServer)
         }
 
         /// Maps the width to a Bool, so the action runs only when the
@@ -196,23 +186,17 @@ extension View {
 
         private var recordingsButton: some View {
             Button {
-                if store.isUnlocked {
-                    showingRecordings = true
-                } else {
-                    showingPaywall = true
-                }
+                showingRecordings = true
             } label: {
-                Label("Recordings", systemImage: store.isUnlocked ? "recordingtape" : "crown")
+                Label("Recordings", systemImage: "recordingtape")
             }
         }
 
-        /// `openMultiView` raises Multi-View's paywall without Lume Pro; the
-        /// crown says so up front, as on the Recordings button.
         private var multiViewButton: some View {
             Button {
                 openMultiView()
             } label: {
-                Label("Multi-View", systemImage: premium.isPremium ? "rectangle.split.2x2" : "crown")
+                Label("Multi-View", systemImage: "rectangle.split.2x2")
             }
         }
     }

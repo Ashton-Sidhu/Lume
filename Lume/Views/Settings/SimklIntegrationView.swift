@@ -16,9 +16,6 @@
 
     struct SimklIntegrationView: View {
         @State private var simkl = SimklService.shared
-        /// Simkl is a Premium feature.
-        @State private var premium = PremiumManager.shared
-        @State private var showPaywall = false
         @Environment(\.openURL) private var openURL
         @Environment(\.modelContext) private var modelContext
 
@@ -33,7 +30,6 @@
                 }
             }
             .platformNavigationTitle("Simkl")
-            .paywall(isPresented: $showPaywall, highlight: .watchSync)
             .onDisappear {
                 // Stop polling if the user backs out mid-connect.
                 if !simkl.isConnected {
@@ -47,13 +43,9 @@
         private var connectSection: some View {
             Section {
                 Button {
-                    if premium.isPremium {
-                        simkl.connect(into: modelContext)
-                    } else {
-                        showPaywall = true
-                    }
+                    simkl.connect(into: modelContext)
                 } label: {
-                    Label("Connect Simkl Account", systemImage: premium.isPremium ? "link" : "crown")
+                    Label("Connect Simkl Account", systemImage: "link")
                 }
                 .disabled(simkl.isConnecting)
             } header: {

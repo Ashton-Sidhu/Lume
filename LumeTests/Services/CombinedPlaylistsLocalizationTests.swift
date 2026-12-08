@@ -25,7 +25,6 @@ struct CombinedPlaylistsLocalizationTests {
     static let settingsKeys = [
         "Combined View",
         "Browse Live TV, Movies and Series from several playlists together.",
-        "Combined View is part of Lume Pro. Your choices here are kept.",
         "Combined View merges the content types you choose from each playlist into one library, grouped by playlist. "
             + "Include at least two playlists, then choose Combined in the playlist switcher.",
         "Combined View merges the content types you choose from each playlist into one library, grouped by playlist. "

@@ -12,14 +12,10 @@
     import SwiftUI
 
     struct TVHueSettingsPane: View {
-        /// SettingsView's paywall, so the pane never stacks a second one.
-        let presentPaywall: (PremiumFeature) -> Void
-
         @AppStorage(PlayerSettings.Hue.enabledKey) private var isEnabled = PlayerSettings.Hue.enabledDefault
         @AppStorage(PlayerSettings.Hue.intensityKey) private var intensityRaw = PlayerSettings.Hue.intensityDefault.rawValue
         @AppStorage(PlayerSettings.Hue.entertainmentAreaKey) private var areaID = ""
 
-        @State private var premium = PremiumManager.shared
         @State private var discovery = HueBridgeDiscovery()
         /// Read on appear, not as an initial value, which every re-creation
         /// of the pane would evaluate against the keychain.
@@ -62,7 +58,7 @@
         }
 
         private var shouldBrowse: Bool {
-            premium.isPremium && pairedBridge == nil && route == nil
+            pairedBridge == nil && route == nil
         }
 
         /// Read through `intensityRaw` so the pane re-renders when it changes.
@@ -80,7 +76,7 @@
                     VStack(alignment: .leading, spacing: 28) {
                         syncSection
                         bridgeSection
-                        if pairedBridge != nil, premium.isPremium {
+                        if pairedBridge != nil {
                             areaSection
                         }
                     }
@@ -96,7 +92,7 @@
                 lightTest?.cancel()
             }
             .onChange(of: shouldBrowse) { updateDiscovery() }
-            .task(id: premium.isPremium ? pairedBridge : nil) { await loadAreas() }
+            .task(id: pairedBridge) { await loadAreas() }
             .hueSensitivityNotice(isPresented: $showsSensitivityNotice) {
                 switch noticeConfirms {
                 case .enable: isEnabled = true
@@ -119,17 +115,14 @@
 
                 TVOptionToggleRow(
                     title: "settings.hue.sync",
-                    isOn: Binding(get: { premium.isPremium && isEnabled }, set: setEnabled),
-                    showsPremiumBadge: !premium.isPremium
+                    isOn: Binding(get: { isEnabled }, set: setEnabled)
                 )
                 .focused($focus, equals: .sync)
 
                 TVOptionCycleRow(
                     title: "settings.hue.intensity",
-                    valueLabel: intensity.settingsTitle,
-                    showsPremiumBadge: !premium.isPremium
+                    valueLabel: intensity.settingsTitle
                 ) {
-                    guard premium.isPremium else { return presentPaywall(.hueSync) }
                     let levels = HueIntensity.allCases.filter { $0 != .off }
                     let index = levels.firstIndex(of: intensity) ?? 0
                     intensityRaw = levels[(index + 1) % levels.count].rawValue
@@ -153,7 +146,6 @@
         }
 
         private func setEnabled(_ newValue: Bool) {
-            guard premium.isPremium else { return presentPaywall(.hueSync) }
             if newValue, !PlayerSettings.Hue.lightSensitivityNoticeShown() {
                 noticeConfirms = .enable
                 showsSensitivityNotice = true
@@ -175,10 +167,8 @@
                     }
                     .focused($focus, equals: .forget)
                 } else {
-                    if premium.isPremium {
-                        ForEach(discovery.bridges) { bridge in
-                            discoveredBridgeRow(bridge)
-                        }
+                    ForEach(discovery.bridges) { bridge in
+                        discoveredBridgeRow(bridge)
                     }
                     Button {
                         open(.manualAddress)
@@ -187,16 +177,13 @@
                             Image(systemName: "keyboard")
                                 .font(.system(size: 22, weight: .medium))
                             Text("settings.hue.address.enter")
-                            if !premium.isPremium {
-                                PremiumBadge()
-                            }
                             Spacer(minLength: 0)
                         }
                     }
                     .buttonStyle(TVSettingsRowButtonStyle())
                     .focused($focus, equals: .manualAddress)
 
-                    if premium.isPremium, let status = discoveryStatus {
+                    if let status = discoveryStatus {
                         footnote(status)
                             .padding(.top, 6)
                     }
@@ -244,7 +231,6 @@
         }
 
         private func open(_ route: Route) {
-            guard premium.isPremium else { return presentPaywall(.hueSync) }
             self.route = route
         }
 
@@ -346,7 +332,6 @@
         /// Streams the test pattern through the same session playback uses,
         /// then ends it, which restores the lights.
         private func runLightTest() {
-            guard premium.isPremium else { return presentPaywall(.hueSync) }
             guard lightTest == nil else { return }
             lightTestFailure = nil
             let controller = HueSyncController.shared
@@ -412,7 +397,7 @@
         }
 
         private func loadAreas() async {
-            guard premium.isPremium, let pairedBridge, let secrets = HueCredentialStore().loadSecrets(),
+            guard let pairedBridge, let secrets = HueCredentialStore().loadSecrets(),
                   let client = HueBridgeClient(bridge: pairedBridge, secrets: secrets)
             else {
                 areas = []

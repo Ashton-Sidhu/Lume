@@ -40,7 +40,6 @@ struct RecordingServerStoreTests {
     }
 
     private func makeHarness(
-        unlocked: Bool = true,
         stalkerURL: URL? = URL(string: "http://portal.example/play/1.ts?token=abc"),
         pollInterval: Duration = .seconds(60),
         revokeTimeout: Duration = .seconds(5)
@@ -57,7 +56,6 @@ struct RecordingServerStoreTests {
                 endpoints.append(endpoint)
                 return backend
             },
-            isFeatureUnlocked: { _ in unlocked },
             resolveStalkerLink: { _, _, _ in
                 guard let stalkerURL else { throw StalkerError.noStreamURL }
                 return stalkerURL
@@ -75,11 +73,10 @@ struct RecordingServerStoreTests {
     }
 
     private func paired(
-        unlocked: Bool = true,
         stalkerURL: URL? = URL(string: "http://portal.example/play/1.ts?token=abc"),
         revokeTimeout: Duration = .seconds(5)
     ) async throws -> Harness {
-        let harness = try makeHarness(unlocked: unlocked, stalkerURL: stalkerURL, revokeTimeout: revokeTimeout)
+        let harness = try makeHarness(stalkerURL: stalkerURL, revokeTimeout: revokeTimeout)
         try await harness.store.pair(baseURL: baseURL, code: "123456")
         return harness
     }
@@ -317,12 +314,7 @@ struct RecordingServerStoreTests {
 
     // MARK: Gates
 
-    @Test func `recording is gated on Pro, pairing and source type`() async throws {
-        let locked = try await paired(unlocked: false)
-        await #expect(throws: RecordingActionError.premiumRequired) {
-            try await locked.store.recordNow(stream: stream(), playlist: xtream(), programme: nil, duration: .oneHour)
-        }
-
+    @Test func `recording requires pairing and a supported source`() async throws {
         let unpaired = try makeHarness()
         await #expect(throws: RecordingActionError.notPaired) {
             try await unpaired.store.recordNow(stream: stream(), playlist: xtream(), programme: nil, duration: .oneHour)
@@ -388,7 +380,7 @@ struct RecordingServerStoreTests {
 
     @Test func `action errors never log a URL or token`() {
         let errors: [RecordingActionError] = [
-            .premiumRequired, .notPaired, .unsupportedSource, .scheduleUnsupported,
+            .notPaired, .unsupportedSource, .scheduleUnsupported,
             .durationRequired, .programmeNotUpcoming, .streamUnavailable, .server(.unauthorized)
         ]
         for error in errors {

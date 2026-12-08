@@ -37,8 +37,6 @@
 
     /// The pane's controls that a step change hands focus to.
     enum TVRecordingServerFocus: Hashable {
-        /// The locked pane's Pair Recording Server (opens the paywall).
-        case lockedPair
         case acknowledge
         case manualAddress
         case addDispatcharr
@@ -52,14 +50,13 @@
         @State private var configService = RecordingServerConfigService.shared
         @State private var store = RecordingServerStore.shared
         @State private var discovery = RecordingServerDiscovery()
-        @State private var showPaywall = false
         /// Set after a removal whose revoke didn't reach the server.
         @State private var removalNote: String?
         @AppStorage(RecordingServerSetup.disclosureAcknowledgedKey) private var disclosureAcknowledged = false
         @FocusState private var focus: TVRecordingServerFocus?
 
         private var browsesForServers: Bool {
-            store.isUnlocked && disclosureAcknowledged && configService.activeServer == nil && route == nil
+            disclosureAcknowledged && configService.activeServer == nil && route == nil
         }
 
         var body: some View {
@@ -75,13 +72,11 @@
                     setupGuide
                 }
 
-                if let route, store.isUnlocked {
+                if let route {
                     pairingStep(route)
                         .onExitCommand(perform: cancelPairing)
                 } else if let server = configService.activeServer {
-                    // Also for a lapsed subscriber, who must still be able to
-                    // remove it.
-                    TVRecordingServerPairedSection(server: server, isLocked: !store.isUnlocked, focus: $focus) { baseURL in
+                    TVRecordingServerPairedSection(server: server, focus: $focus) { baseURL in
                         route = .server(baseURL)
                     } signInAgain: {
                         route = .dispatcharr(server.kind == .dispatcharr ? server : nil)
@@ -89,19 +84,16 @@
                         removalNote = removal == .revokeFailed ? RecordingServerSetup.revokeFailedNote : nil
                         moveFocus(to: setupFocus)
                     }
-                } else if !store.isUnlocked {
-                    locked
                 } else if disclosureAcknowledged {
                     discoveredServers
                 } else {
                     disclosure
                 }
 
-                if route == nil || !store.isUnlocked, !configService.unusableServers.isEmpty {
+                if route == nil, !configService.unusableServers.isEmpty {
                     otherServersSection
                 }
             }
-            .paywall(isPresented: $showPaywall, highlight: .recordingServer)
             .task(id: browsesForServers) {
                 if browsesForServers {
                     discovery.start()
@@ -115,8 +107,7 @@
         /// The first control of the unpaired pane: a pairing synced from another
         /// device leaves this one's disclosure unacknowledged.
         private var setupFocus: TVRecordingServerFocus {
-            if !store.isUnlocked { return .lockedPair }
-            return disclosureAcknowledged ? .manualAddress : .acknowledge
+            disclosureAcknowledged ? .manualAddress : .acknowledge
         }
 
         @ViewBuilder
@@ -143,7 +134,7 @@
             if configService.activeServer != nil {
                 moveFocus(to: signsInToDispatcharr ? .signInAgain : .testConnection)
             } else {
-                moveFocus(to: signsInToDispatcharr && store.isUnlocked && disclosureAcknowledged ? .addDispatcharr : setupFocus)
+                moveFocus(to: signsInToDispatcharr && disclosureAcknowledged ? .addDispatcharr : setupFocus)
             }
         }
 
@@ -175,32 +166,6 @@
                     .font(.system(size: 24))
                 }
                 .padding(.horizontal, TVSettingsMetrics.rowHPadding)
-            }
-        }
-
-        // MARK: - Locked
-
-        private var locked: some View {
-            VStack(alignment: .leading, spacing: 16) {
-                TVSettingsSectionLabel("Recording Server")
-
-                Text(RecordingServerSetup.intro)
-                    .font(.system(size: 24))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, TVSettingsMetrics.rowHPadding)
-
-                Button {
-                    showPaywall = true
-                } label: {
-                    HStack(spacing: 16) {
-                        Image(systemName: "crown")
-                            .font(.system(size: 22, weight: .medium))
-                        Text("Pair Recording Server")
-                        Spacer(minLength: 0)
-                    }
-                }
-                .buttonStyle(TVSettingsRowButtonStyle())
-                .focused($focus, equals: .lockedPair)
             }
         }
 
@@ -383,8 +348,6 @@
     /// The paired server's identity, disk and recording status, and its actions.
     private struct TVRecordingServerPairedSection: View {
         let server: RecordingServerConfig
-        /// Lume Pro has lapsed: only the server's identity and Remove Server.
-        let isLocked: Bool
         var focus: FocusState<TVRecordingServerFocus?>.Binding
         /// Re-pairs with the same server once its token was revoked.
         let repair: (_ baseURL: URL) -> Void
@@ -429,16 +392,14 @@
                     TVSettingsValueRow("Address", value: host)
                 }
                 TVSettingsValueRow("Version", value: connection.info?.version ?? "—")
-                if !isLocked {
-                    if store.pairedCapabilities?.diskStatus ?? true {
-                        TVSettingsValueRow("Free Disk Space", value: RecordingServerSetup.diskSummary(store.status))
-                    }
-                    TVSettingsValueRow("Active Recordings", value: store.status.map { "\($0.activeRecordings)" } ?? "—")
-                    if server.kind == .dispatcharr {
-                        TVSettingsValueRow("Scheduled Recordings", value: store.status.map { "\($0.scheduledRecordings)" } ?? "—")
-                    }
-                    TVSettingsValueRow("Status") { reachability }
+                if store.pairedCapabilities?.diskStatus ?? true {
+                    TVSettingsValueRow("Free Disk Space", value: RecordingServerSetup.diskSummary(store.status))
                 }
+                TVSettingsValueRow("Active Recordings", value: store.status.map { "\($0.activeRecordings)" } ?? "—")
+                if server.kind == .dispatcharr {
+                    TVSettingsValueRow("Scheduled Recordings", value: store.status.map { "\($0.scheduledRecordings)" } ?? "—")
+                }
+                TVSettingsValueRow("Status") { reachability }
 
                 if case let .unreachable(error) = store.reachability {
                     Text(error.localizedDescription)
@@ -466,18 +427,16 @@
 
         private var actions: some View {
             VStack(alignment: .leading, spacing: 8) {
-                if !isLocked, codePairing, store.reachability.needsRepairing, let baseURL = server.endpoint?.baseURL {
+                if codePairing, store.reachability.needsRepairing, let baseURL = server.endpoint?.baseURL {
                     TVSettingsActionRow("Pair Again", systemImage: "key") {
                         repair(baseURL)
                     }
                 }
 
-                if !isLocked {
-                    TVSettingsActionRow("Test Connection", systemImage: "antenna.radiowaves.left.and.right", isBusy: connection.isTesting) {
-                        Task { await connection.testConnection(to: server) }
-                    }
-                    .focused(focus, equals: .testConnection)
+                TVSettingsActionRow("Test Connection", systemImage: "antenna.radiowaves.left.and.right", isBusy: connection.isTesting) {
+                    Task { await connection.testConnection(to: server) }
                 }
+                .focused(focus, equals: .testConnection)
 
                 switch connection.testResult {
                 case .success:
@@ -490,7 +449,7 @@
 
                 // Below Test Connection, the pane's landing row (approved
                 // focus map); LumeRecorder's Pair Again keeps its place above.
-                if !isLocked, !codePairing {
+                if !codePairing {
                     TVSettingsActionRow("Sign In Again", systemImage: "key", action: signInAgain)
                         .focused(focus, equals: .signInAgain)
                 }

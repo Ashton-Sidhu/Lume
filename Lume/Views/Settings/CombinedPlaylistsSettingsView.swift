@@ -16,7 +16,6 @@ import SwiftUI
         @Environment(\.modelContext) private var modelContext
         @Environment(CloudSyncCoordinator.self) private var cloudSync: CloudSyncCoordinator?
         @Query(sort: \Playlist.addedAt) private var playlists: [Playlist]
-        @State private var premium = PremiumManager.shared
 
         /// Playlists from a newer build's unknown source type can never be
         /// members, so they are not offered.
@@ -63,9 +62,6 @@ import SwiftUI
                         // swiftlint:disable:next line_length
                         Text("Combined View merges the content types you choose from each playlist into one library, grouped by playlist. Include at least two playlists, then choose Combined in the playlist switcher.")
                         Text("Combined View is in beta and may still change.")
-                        if !premium.isPremium {
-                            Text("Combined View is part of Lume Pro. Your choices here are kept.")
-                        }
                     }
                 }
             }

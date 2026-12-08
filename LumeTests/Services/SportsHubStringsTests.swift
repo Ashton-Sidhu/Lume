@@ -15,7 +15,7 @@ struct SportsHubStringsTests {
     private static let expectedLanguages: Set<String> = ["ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh-Hans"]
 
     /// Keys the Sports Hub feature added across its views, settings pane,
-    /// premium entry, Home section and sync error states.
+    /// Home section and sync error states.
     private static let sportsKeys: [String] = [
         "Add leagues and teams to see fixtures, live scores and standings, with one tap to the "
             + "channel carrying the game.",
@@ -55,8 +55,6 @@ struct SportsHubStringsTests {
         "Follow leagues and teams to build your Sports Hub. Fixtures, live scores and standings "
             + "come from ESPN, and each game links to a channel in your playlists.",
         "Follow leagues and teams to see fixtures, live scores and standings here.",
-        "Follow your leagues and teams — fixtures, live scores, standings and one tap to the "
-            + "channel that's carrying the game.",
         "Following",
         "France",
         "Free Practice 1",
@@ -126,7 +124,6 @@ struct SportsHubStringsTests {
         "Spain",
         "Sports",
         "Sports Data",
-        "Sports Hub",
         "Sports haven't refreshed yet.",
         "Standings",
         "Stats",
@@ -139,7 +136,6 @@ struct SportsHubStringsTests {
         "UK & Ireland",
         "Unfollow",
         "Unfollow %@",
-        "Unlock Sports Hub",
         "Updating guide…",
         "Yesterday",
         "★ My Teams"

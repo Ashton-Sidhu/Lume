@@ -8,17 +8,6 @@ struct SettingsView: View {
     @Environment(CloudSyncCoordinator.self) var cloudSync: CloudSyncCoordinator?
     /// Not `private`: read by the SettingsView+Playlists / +Library extensions (separate files).
     @Query var playlists: [Playlist]
-    /// Premium entitlement + paywall presentation. Not `private`: read by the
-    /// SettingsView+Premium / +Playlists / +TVPlayer extensions (separate files).
-    @State var premium = PremiumManager.shared
-    @State var showPaywall = false
-    @State var paywallHighlight: PremiumFeature?
-    /// The globally-selected playlist, shared with the content tabs. Library's
-    /// tab switches apply to it, and on tvOS (no toolbar switcher) the Playlists
-    /// pane is also where it is chosen, the Play/Pause quick-switch overlay the
-    /// fast path. The raw value can be `PlaylistSelectionStore.combined`, so it
-    /// is only ever read through `catalogScope`. Not `private`: written by the
-    /// SettingsView+Playlists extension (separate file).
     @AppStorage(PlaylistSelectionStore.key) var selectedPlaylistID: String = ""
     /// The scope the content tabs show, published by `MainTabView`, which hosts
     /// Settings as a tab or as a sheet on the library toolbar. Not `private`:
@@ -230,45 +219,22 @@ struct SettingsView: View {
                 #endif
                 .platformNavigationTitle("Settings")
                 .navigationDestination(for: SettingsRoute.self) { SettingsRouteDestination(route: $0) }
-                .paywall(isPresented: $showPaywall, highlight: paywallHighlight)
             }
             #if os(macOS)
             .frame(minWidth: 480, idealWidth: 540, minHeight: 480, idealHeight: 600)
             #endif
         }
 
-        @ViewBuilder
         private func row(for category: SettingsCategory) -> some View {
-            if category == .premium, !premium.isPremium {
-                // The free plan's row opens the paywall itself rather than a
-                // page that would only repeat it.
-                Button {
-                    presentPaywall(nil)
-                } label: {
-                    HStack(spacing: 8) {
-                        SettingsCategoryRowLabel(category: category, value: Text("Free"))
-                        Image(systemName: "chevron.forward")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } else {
-                NavigationLink {
-                    SettingsCategoryDestination(category: category)
-                } label: {
-                    SettingsCategoryRowLabel(category: category, value: value(for: category), showsBadge: showsBadge(for: category))
-                }
+            NavigationLink {
+                SettingsCategoryDestination(category: category)
+            } label: {
+                SettingsCategoryRowLabel(category: category, value: value(for: category), showsBadge: showsBadge(for: category))
             }
         }
 
-        /// The trailing value: only for single-choice pages, plus the Lume Pro
-        /// and Sync status.
         private func value(for category: SettingsCategory) -> Text? {
             switch category {
-            case .premium:
-                Text(premium.isPremium ? "Pro" : "Free")
             case .appearance:
                 Text((AppAppearance(rawValue: appearanceRaw) ?? .defaultValue).title)
             case .iCloud:
@@ -305,7 +271,6 @@ struct SettingsView: View {
                     TVAmbientBackground(hero: nil)
                         .ignoresSafeArea()
                 }
-                .paywall(isPresented: $showPaywall, highlight: paywallHighlight)
                 .fullScreenCover(isPresented: $showingAddPlaylist) {
                     LoginView(isModal: true)
                 }
@@ -516,8 +481,6 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 36) {
                     switch selectedCategory {
-                    case .premium:
-                        tvPremiumDetail
                     case .profiles:
                         TVProfilesSettingsView()
                     case .playlists:
@@ -541,13 +504,13 @@ struct SettingsView: View {
                             TVLiveTVSettingsPane(
                                 showingRecordingServer: $showingRecordingServer,
                                 drillInFocus: $drillInFocus
-                            ) { presentPaywall($0) }
+                            )
                         }
                     case .sports:
                         TVSportsSettingsPane()
                     case .player:
                         if showingHue {
-                            TVHueSettingsPane { presentPaywall($0) }
+                            TVHueSettingsPane()
                         } else if showingOpenSubtitles {
                             TVOpenSubtitlesIntegrationView()
                         } else if showingSubtitleStyle {
@@ -575,9 +538,7 @@ struct SettingsView: View {
                         EmptyView() // not offered on tvOS
                     }
                 }
-                // Lume Pro lays its benefits out in two columns across the
-                // whole pane.
-                .tvSettingsPaneContent(maxWidth: selectedCategory == .premium ? .infinity : TVSettingsMetrics.detailMaxWidth)
+                .tvSettingsPaneContent(maxWidth: TVSettingsMetrics.detailMaxWidth)
                 .id(Self.tvDetailTopID)
             }
             // A fresh scroll position per category; sub-pages keep theirs.

@@ -188,10 +188,6 @@ struct EpisodeCard: View {
         var onMarkPreviousWatched: () -> Void
         var onMarkFollowingUnwatched: () -> Void
 
-        /// Offline downloads are a Premium feature; free users get the paywall.
-        @State private var premium = PremiumManager.shared
-        @State private var showPaywall = false
-
         var body: some View {
             let downloads = DownloadManager.shared
             EpisodeCard(
@@ -205,18 +201,13 @@ struct EpisodeCard: View {
                     // stream URLs), so the download affordance is hidden for them.
                     guard playlist.supportsDownloads else { return nil }
                     return {
-                        if premium.isPremium {
-                            DownloadManager.shared.startDownload(episode: episode, playlist: playlist)
-                        } else {
-                            showPaywall = true
-                        }
+                        DownloadManager.shared.startDownload(episode: episode, playlist: playlist)
                     }
                 },
                 onDeleteDownload: { DownloadManager.shared.deleteLocalFile(id: episode.id) },
                 downloadProgress: downloads.activeDownloads[episode.id].map(\.fractionCompleted)
                     ?? (downloads.pendingIDs.contains(episode.id) ? 0 : nil)
             )
-            .paywall(isPresented: $showPaywall, highlight: .downloads)
         }
     }
 #endif

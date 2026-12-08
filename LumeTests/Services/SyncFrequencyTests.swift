@@ -451,7 +451,7 @@ struct AutoSyncCombinedTests {
         let memberA = makePlaylist("a", tabs: [.liveTV])
         let memberB = makePlaylist("b", tabs: [.movies])
         let outsider = makePlaylist("c")
-        let scope = [memberA, memberB, outsider].scope(for: PlaylistSelectionStore.combined, isPremium: true)
+        let scope = [memberA, memberB, outsider].scope(for: PlaylistSelectionStore.combined)
 
         #expect(memberA.autoSyncCandidate(in: scope).isActive)
         #expect(memberB.autoSyncCandidate(in: scope).isActive)
@@ -461,21 +461,10 @@ struct AutoSyncCombinedTests {
     @Test func `isolated scope keeps only the selected playlist on screen`() {
         let memberA = makePlaylist("a", tabs: [.liveTV])
         let memberB = makePlaylist("b", tabs: [.movies])
-        let scope = [memberA, memberB].scope(for: memberB.id.uuidString, isPremium: true)
+        let scope = [memberA, memberB].scope(for: memberB.id.uuidString)
 
         #expect(!memberA.autoSyncCandidate(in: scope).isActive)
         #expect(memberB.autoSyncCandidate(in: scope).isActive)
-    }
-
-    @Test func `a lapsed combined selection keeps only the priority-1 member on screen`() {
-        let memberA = makePlaylist("a", tabs: [.liveTV])
-        memberA.combinedPriority = 0
-        let memberB = makePlaylist("b", tabs: [.movies])
-        memberB.combinedPriority = 1
-        let scope = [memberB, memberA].scope(for: PlaylistSelectionStore.combined, isPremium: false)
-
-        #expect(memberA.autoSyncCandidate(in: scope).isActive)
-        #expect(!memberB.autoSyncCandidate(in: scope).isActive)
     }
 
     @Test func `a due member syncs and a due outsider waits`() {
@@ -484,7 +473,7 @@ struct AutoSyncCombinedTests {
         let other = makePlaylist("b", tabs: [.series])
         let outsider = makePlaylist("c")
         outsider.lastSyncDate = stale
-        let scope = [member, other, outsider].scope(for: PlaylistSelectionStore.combined, isPremium: true)
+        let scope = [member, other, outsider].scope(for: PlaylistSelectionStore.combined)
 
         #expect(AutoSync.shouldSync(member.autoSyncCandidate(in: scope), frequency: .daily, alreadyStarted: false))
         #expect(!AutoSync.shouldSync(outsider.autoSyncCandidate(in: scope), frequency: .daily, alreadyStarted: false))

@@ -9,9 +9,6 @@
 //  is a synced `SyncedRecordingServer` row, so one pairing serves every device
 //  on the account.
 //
-//  Pairing needs Lume Pro. A lapsed subscriber still reaches the page while a
-//  server is paired, to see its status and remove it.
-//
 //  Bonjour browsing runs only while the setup list is on screen, so the
 //  local-network prompt appears when the user is looking for a server and not
 //  before.
@@ -27,13 +24,12 @@
         @State private var discovery = RecordingServerDiscovery()
         @State private var pairingTarget: RecordingServerPairingTarget?
         @State private var dispatcharrTarget: DispatcharrPairingTarget?
-        @State private var showsPaywall = false
         /// Set after a removal whose revoke didn't reach the server.
         @State private var removalNote: String?
         @AppStorage(RecordingServerSetup.disclosureAcknowledgedKey) private var disclosureAcknowledged = false
 
         private var browsesForServers: Bool {
-            store.isUnlocked && configService.activeServer == nil && disclosureAcknowledged
+            configService.activeServer == nil && disclosureAcknowledged
         }
 
         var body: some View {
@@ -45,15 +41,13 @@
                     }
                 }
                 if let server = configService.activeServer {
-                    RecordingServerPairedSection(server: server, isLocked: !store.isUnlocked) { baseURL in
+                    RecordingServerPairedSection(server: server) { baseURL in
                         pairingTarget = RecordingServerPairingTarget(baseURL: baseURL)
                     } signInAgain: {
                         dispatcharrTarget = DispatcharrPairingTarget(server: server)
                     } onRemoved: { removal in
                         removalNote = removal == .revokeFailed ? RecordingServerSetup.revokeFailedNote : nil
                     }
-                } else if !store.isUnlocked {
-                    lockedSection
                 } else if disclosureAcknowledged {
                     discoveredServersSection
                 } else {
@@ -73,7 +67,6 @@
             .sheet(item: $dispatcharrTarget) { target in
                 DispatcharrPairingSheet(target: target)
             }
-            .paywall(isPresented: $showsPaywall, highlight: .recordingServer)
             .task(id: browsesForServers) {
                 if browsesForServers {
                     discovery.start()
@@ -82,21 +75,6 @@
                 }
             }
             .onDisappear { discovery.stop() }
-        }
-
-        // MARK: - Locked
-
-        /// No server paired and no Lume Pro: pairing opens the paywall.
-        private var lockedSection: some View {
-            Section {
-                Button {
-                    showsPaywall = true
-                } label: {
-                    Label("Pair Recording Server", systemImage: "crown")
-                }
-            } footer: {
-                Text(RecordingServerSetup.intro)
-            }
         }
 
         // MARK: - Disclosure
@@ -249,9 +227,6 @@
     /// The paired server's identity, disk and recording status, and its actions.
     private struct RecordingServerPairedSection: View {
         let server: RecordingServerConfig
-        /// Lume Pro has lapsed: only the server's identity and Remove Server.
-        let isLocked: Bool
-        /// Re-pairs with the same server once its token was revoked.
         let repair: (_ baseURL: URL) -> Void
         /// Opens the Dispatcharr sign-in for this server, its address prefilled.
         let signInAgain: () -> Void
@@ -282,20 +257,18 @@
                         _ = await (info, recordings)
                     }
                 LabeledContent("Version", value: connection.info?.version ?? "—")
-                if !isLocked {
-                    if store.pairedCapabilities?.diskStatus ?? true {
-                        LabeledContent("Free Disk Space", value: RecordingServerSetup.diskSummary(store.status))
-                    }
-                    LabeledContent("Active Recordings", value: store.status.map { "\($0.activeRecordings)" } ?? "—")
-                    if server.kind == .dispatcharr {
-                        LabeledContent("Scheduled Recordings", value: store.status.map { "\($0.scheduledRecordings)" } ?? "—")
-                    }
+                if store.pairedCapabilities?.diskStatus ?? true {
+                    LabeledContent("Free Disk Space", value: RecordingServerSetup.diskSummary(store.status))
                 }
-                if !isLocked, !codePairing {
+                LabeledContent("Active Recordings", value: store.status.map { "\($0.activeRecordings)" } ?? "—")
+                if server.kind == .dispatcharr {
+                    LabeledContent("Scheduled Recordings", value: store.status.map { "\($0.scheduledRecordings)" } ?? "—")
+                }
+                if !codePairing {
                     Button(action: signInAgain) {
                         Label("Sign In Again", systemImage: "key")
                     }
-                } else if !isLocked, store.reachability.needsRepairing, let baseURL = server.endpoint?.baseURL {
+                } else if store.reachability.needsRepairing, let baseURL = server.endpoint?.baseURL {
                     Button {
                         repair(baseURL)
                     } label: {
@@ -312,21 +285,19 @@
             }
 
             Section {
-                if !isLocked {
-                    Button {
-                        Task { await connection.testConnection(to: server) }
-                    } label: {
-                        HStack {
-                            Label("Test Connection", systemImage: "antenna.radiowaves.left.and.right")
-                            Spacer(minLength: 8)
-                            if connection.isTesting {
-                                ProgressView()
-                                    .controlSize(.small)
-                            }
+                Button {
+                    Task { await connection.testConnection(to: server) }
+                } label: {
+                    HStack {
+                        Label("Test Connection", systemImage: "antenna.radiowaves.left.and.right")
+                        Spacer(minLength: 8)
+                        if connection.isTesting {
+                            ProgressView()
+                                .controlSize(.small)
                         }
                     }
-                    .disabled(connection.isTesting)
                 }
+                .disabled(connection.isTesting)
 
                 Button(role: .destructive) {
                     confirmsRemove = true

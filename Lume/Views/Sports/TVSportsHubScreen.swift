@@ -31,7 +31,6 @@
         @Environment(\.modelContext) private var modelContext
         @Environment(\.contentRestriction) private var restriction
 
-        @State private var premium = PremiumManager.shared
         @State private var store = SportsStore.shared
         @State private var follows = SportsFollowService.shared
         @State private var epg = EPGSyncService.shared
@@ -41,7 +40,6 @@
         @State private var resolved: [String: [ResolvedChannel]] = [:]
         @State private var selectedFixture: SportsFixture?
         @State private var showManageTeams = false
-        @State private var showPaywall = false
         @State private var playingMedia: PlayableMedia?
         /// Playback queued behind the dismissing detail cover; see `watch`.
         @State private var pendingMedia: PlayableMedia?
@@ -54,11 +52,7 @@
 
         var body: some View {
             Group {
-                if premium.isPremium {
-                    hub
-                } else {
-                    lockedState
-                }
+                hub
             }
             .sheet(isPresented: $showManageTeams) { TVManageTeamsPane() }
             .fullScreenCover(item: $selectedFixture, onDismiss: presentPendingMedia) { fixture in
@@ -72,7 +66,6 @@
             .fullScreenCover(item: $playingMedia, onDismiss: reopenGame) { media in
                 FullScreenPlayerView(media: media)
             }
-            .paywall(isPresented: $showPaywall, highlight: .sportsHub)
             .onAppear(perform: onAppear)
             .onDisappear { SportsSyncService.shared.endLivePolling() }
         }
@@ -262,23 +255,6 @@
                     showManageTeams = true
                 } label: {
                     Label("Manage Teams", systemImage: "person.2.badge.plus")
-                        .font(.title3.weight(.semibold))
-                        .padding(.horizontal, 44)
-                        .padding(.vertical, 20)
-                }
-                .buttonStyle(TVCardButtonStyle(focusScale: 1.05))
-            }
-        }
-
-        private var lockedState: some View {
-            fullScreenState(
-                title: PremiumFeature.sportsHub.title,
-                message: PremiumFeature.sportsHub.subtitle
-            ) {
-                Button {
-                    showPaywall = true
-                } label: {
-                    Text("Unlock Sports Hub")
                         .font(.title3.weight(.semibold))
                         .padding(.horizontal, 44)
                         .padding(.vertical, 20)

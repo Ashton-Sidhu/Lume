@@ -25,6 +25,7 @@ public nonisolated struct LumeAetherLoadRequest: Sendable, Equatable {
     public var probesize: Int64?
     public var maxAnalyzeDuration: Int64?
     public var nativeRemoteHLS: Bool
+    public var nativeRemoteHLSIngestFallback = true
     public var audioBridgeMode: String
     public var dolbyVisionHandling: String
     public var upscalesLowResolutionVideo: Bool

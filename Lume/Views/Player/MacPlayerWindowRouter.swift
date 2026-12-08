@@ -31,6 +31,15 @@ import SwiftUI
         /// The value the player was created with. `nil` while there is no
         /// player, which is the only case that may open one.
         private var launchMedia: PlayableMedia?
+        private var launchPreview: PreviewPlayerHandle?
+
+        var canWarmGuideChannel: Bool {
+            launchMedia == nil
+        }
+
+        func guidePreview(for media: PlayableMedia) -> PreviewPlayerHandle? {
+            launchMedia?.id == media.id ? launchPreview : nil
+        }
 
         /// What the player is playing right now, so a request for the stream
         /// already on screen only raises the window.
@@ -95,6 +104,7 @@ import SwiftUI
         /// Play `media`, creating a player only if there is none.
         func play(_ media: PlayableMedia, using openWindow: OpenWindowAction) {
             if let launchMedia {
+                MacGuideChannelWarmup.shared.stop()
                 if media.id != activeMediaID { pendingMedia = media }
                 raisePlayer(launchMedia: launchMedia, using: openWindow)
                 return
@@ -102,6 +112,7 @@ import SwiftUI
             // Claimed here rather than when the player appears, so a second
             // request in the same moment retargets this player instead of
             // opening another.
+            launchPreview = MacGuideChannelWarmup.shared.take(for: media)
             launchMedia = media
             activeMediaID = media.id
             if MacPlayerPresentation.current == .currentWindow, let host = inlineHost() {
@@ -153,6 +164,7 @@ import SwiftUI
         func playerDidOpen(with media: PlayableMedia, dismissOwnWindow: @escaping () -> Void) {
             // A window macOS restored at launch arrives here without `play`.
             if launchMedia == nil {
+                MacGuideChannelWarmup.shared.stop()
                 launchMedia = media
                 activeMediaID = media.id
             }
@@ -167,6 +179,7 @@ import SwiftUI
                 hidHostToolbar = false
             }
             stopObservingFullScreen()
+            launchPreview = nil
             launchMedia = nil
             activeMediaID = nil
             pendingMedia = nil

@@ -12,8 +12,6 @@ struct LibraryToolbarModifier: ViewModifier {
     /// The page Settings opens on, set by the switcher's Combined entry and
     /// cleared when Settings closes so the toolbar's own gear opens the root.
     @State private var settingsRoute: SettingsRoute?
-    @State private var showPaywall = false
-    @State private var paywallHighlight: PremiumFeature?
 
     @Environment(DeepLinkRouter.self) private var router: DeepLinkRouter?
 
@@ -52,7 +50,7 @@ struct LibraryToolbarModifier: ViewModifier {
                 isPresented: $showingSettings,
                 // Settings is a sheet on this toolbar, invisible to the browse
                 // root that raises the rating prompt and the root notices — so
-                // it reports itself, the way the paywall and the players do.
+                // it reports itself, the way the players do.
                 onDismiss: {
                     settingsRoute = nil
                     ScreenOccupancy.shared.noteBlockingSheetDismissed()
@@ -62,7 +60,6 @@ struct LibraryToolbarModifier: ViewModifier {
                         .onAppear { ScreenOccupancy.shared.noteBlockingSheetAppeared() }
                 }
             )
-            .paywall(isPresented: $showPaywall, highlight: paywallHighlight)
             .sheet(isPresented: $showingSync) {
                 SyncActivityView()
             }
@@ -79,10 +76,6 @@ struct LibraryToolbarModifier: ViewModifier {
         PlaylistSwitcher(
             playlists: playlists,
             selectedPlaylistID: $selectedPlaylistID,
-            presentPaywall: { feature in
-                paywallHighlight = feature
-                showPaywall = true
-            },
             openCombinedSettings: {
                 settingsRoute = .combinedView
                 showingSettings = true

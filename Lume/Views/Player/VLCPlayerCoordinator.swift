@@ -177,7 +177,7 @@ final class VLCPlayerCoordinator: NSObject, ObservableObject {
         retry.reset()
         hasStartedPlayback = false
         didReportFailure = false
-        PlaybackQoE.shared.beginStartup(engine: .vlcKit, isLive: media.isLive)
+        PlaybackQoE.shared.beginStartup(engine: .vlcKit, isLive: media.isLive, liveContainer: media.liveContainerChoice)
         startStartupWatchdog()
         mediaPlayer.delegate = self
 
@@ -219,7 +219,7 @@ final class VLCPlayerCoordinator: NSObject, ObservableObject {
         retry.reset()
         hasStartedPlayback = false
         didReportFailure = false
-        PlaybackQoE.shared.beginStartup(engine: .vlcKit, isLive: media.isLive)
+        PlaybackQoE.shared.beginStartup(engine: .vlcKit, isLive: media.isLive, liveContainer: media.liveContainerChoice)
         startStartupWatchdog()
 
         installMedia(media.url, isLive: media.isLive)

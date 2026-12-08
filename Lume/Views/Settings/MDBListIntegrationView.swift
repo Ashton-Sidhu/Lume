@@ -16,9 +16,6 @@
 
     struct MDBListIntegrationView: View {
         @State private var mdblist = MDBListService.shared
-        /// MDBList sync is a Premium feature.
-        @State private var premium = PremiumManager.shared
-        @State private var showPaywall = false
         @Environment(\.openURL) private var openURL
         @Environment(\.modelContext) private var modelContext
 
@@ -33,7 +30,6 @@
                 }
             }
             .platformNavigationTitle("MDBList")
-            .paywall(isPresented: $showPaywall, highlight: .watchSync)
             .onDisappear {
                 // Stop polling if the user backs out mid-connect.
                 if !mdblist.isConnected {
@@ -47,13 +43,9 @@
         private var connectSection: some View {
             Section {
                 Button {
-                    if premium.isPremium {
-                        mdblist.connect(into: modelContext)
-                    } else {
-                        showPaywall = true
-                    }
+                    mdblist.connect(into: modelContext)
                 } label: {
-                    Label("Connect MDBList Account", systemImage: premium.isPremium ? "link" : "crown")
+                    Label("Connect MDBList Account", systemImage: "link")
                 }
                 .disabled(mdblist.isConnecting)
             } header: {

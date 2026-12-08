@@ -36,13 +36,12 @@ enum WidgetSnapshotExporter {
     /// Exports a fresh snapshot for the selected playlist (or the Combined
     /// members) and profile, and tells the system to re-read it: widget
     /// timelines on iOS, the Top Shelf on tvOS.
-    nonisolated static func export(container: ModelContainer, isChildProfile: Bool, isPremium: Bool, now: Date = Date()) {
+    nonisolated static func export(container: ModelContainer, isChildProfile: Bool, now: Date = Date()) {
         let storedID = UserDefaults.standard.string(forKey: PlaylistSelectionStore.key) ?? ""
         var snapshot = makeSnapshot(
             container: container,
             storedPlaylistID: storedID,
             isChildProfile: isChildProfile,
-            isPremium: isPremium,
             now: now
         )
         #if os(tvOS)
@@ -62,7 +61,7 @@ enum WidgetSnapshotExporter {
     }
 
     /// Builds the snapshot for the scope Home shows — one playlist, or the
-    /// Combined members (Pro only, as in the app). Hidden categories and
+    /// Combined members. Hidden categories and
     /// channels never enter it, and restricted categories stay out while a
     /// child profile is active — a widget must not leak content the app hides.
     /// Internal (not private) so tests can build snapshots without touching the
@@ -71,13 +70,12 @@ enum WidgetSnapshotExporter {
         container: ModelContainer,
         storedPlaylistID: String,
         isChildProfile: Bool,
-        isPremium: Bool = false,
         groupsTitles: Bool = LibrarySettings.groupDuplicateTitles(),
         now: Date = Date()
     ) -> WidgetSnapshot {
         let context = ModelContext(container)
         let playlists = (try? context.fetch(FetchDescriptor<Playlist>())) ?? []
-        let catalogScope = playlists.scope(for: storedPlaylistID, isPremium: isPremium)
+        let catalogScope = playlists.scope(for: storedPlaylistID)
         guard !catalogScope.isEmpty else {
             var empty = WidgetSnapshot.empty
             empty.generatedAt = now

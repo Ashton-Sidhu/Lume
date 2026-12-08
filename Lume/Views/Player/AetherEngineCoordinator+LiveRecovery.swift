@@ -30,7 +30,7 @@
         /// viewer nor a Picture in Picture window asked for it.
         var isUnrequestedLivePause: Bool {
             Self.isUnrequestedLivePause(
-                isLive: currentMedia?.isLive == true,
+                isLive: currentMedia?.isLive == true && !playsFiniteLiveHLS,
                 hasStartedPlayback: hasStartedPlayback,
                 isPauseRequested: isPauseRequested,
                 isPipActive: isPipActive,
@@ -77,6 +77,61 @@
         func cancelUnrequestedPauseRecovery() {
             unrequestedPauseRecovery?.cancel()
             unrequestedPauseRecovery = nil
+        }
+
+        func checkLiveReconnectLoop(phase: LumeAetherPhase) {
+            guard currentMedia?.isLive == true, !playsFiniteLiveHLS, hasStartedPlayback, !isEmbedded,
+                  !isPauseRequested, !isPipActive, !reportedFailure
+            else {
+                liveReconnectMonitor = LiveReconnectMonitor()
+                return
+            }
+            // Repeated rebuffering counts toward the loop only where it can end in
+            // a switch to HLS (`AetherEngineEngineView`): a switchable MPEG-TS channel.
+            let observesRebuffering = currentMedia?.liveContainer == .mpegTS
+            if liveReconnectMonitor.record(phase, at: .now, observesRebuffering: observesRebuffering) {
+                streamFailed(.liveReconnectLoop)
+            }
+        }
+    }
+
+    /// Brief playing phases between source reconnects do not make a healthy stream.
+    nonisolated struct LiveReconnectMonitor {
+        private static let limit = 3
+        private static let window: Duration = .seconds(30)
+
+        private var reconnectStarts: [ContinuousClock.Instant] = []
+        private var isReconnecting = false
+        private var rebufferStarted: ContinuousClock.Instant?
+        private var completedRebuffers: [ContinuousClock.Instant] = []
+
+        mutating func record(
+            _ phase: LumeAetherPhase, at now: ContinuousClock.Instant, observesRebuffering: Bool = false
+        ) -> Bool {
+            switch phase {
+            case .stalled(reconnecting: true):
+                guard !isReconnecting else { return false }
+                isReconnecting = true
+                reconnectStarts.removeAll { now - $0 > Self.window }
+                reconnectStarts.append(now)
+                return reconnectStarts.count >= Self.limit
+            case .playing:
+                isReconnecting = false
+                let start = rebufferStarted
+                rebufferStarted = nil
+                if observesRebuffering, let start, now - start >= .milliseconds(400) {
+                    completedRebuffers.removeAll { now - $0 > .seconds(12) }
+                    completedRebuffers.append(now)
+                    return completedRebuffers.count >= Self.limit
+                }
+            case .rebuffering:
+                if observesRebuffering, rebufferStarted == nil { rebufferStarted = now }
+            case .paused, .seeking, .idle, .ended, .failed:
+                self = Self()
+            case .stalled(reconnecting: false), .loading:
+                break
+            }
+            return false
         }
     }
 

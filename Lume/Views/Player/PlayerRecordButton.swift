@@ -32,8 +32,6 @@ extension RecordChannelAction {
             recordAiring(stream)
         case let .stop(recording):
             stop(recording)
-        case .locked:
-            showPaywall()
         }
     }
 }
@@ -44,7 +42,6 @@ extension RecordChannelState {
         switch self {
         case .record: "record.circle"
         case .stop: "record.circle.fill"
-        case .locked: "crown"
         }
     }
 
@@ -55,7 +52,7 @@ extension RecordChannelState {
 
     var accessibilityLabel: LocalizedStringKey {
         switch self {
-        case .record, .locked: "Record"
+        case .record: "Record"
         case .stop: "Stop Recording"
         }
     }
@@ -83,7 +80,7 @@ struct PlayerRecordButton: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(state.accessibilityLabel)
-            .observesRecordingServerWhileVisible(isActive: RecordingServerStore.shared.isUnlocked)
+            .observesRecordingServerWhileVisible(isActive: true)
         }
     }
 }

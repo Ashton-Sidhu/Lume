@@ -49,7 +49,6 @@ struct MainTabView: View {
     #endif
 
     @State private var autoSyncQueue = AutoSyncQueue()
-    @State private var premium = PremiumManager.shared
 
     /// Memo behind `contentRestriction` — see `ContentRestrictionMemo`.
     @State private var restrictionMemo = ContentRestrictionMemo()
@@ -69,7 +68,7 @@ struct MainTabView: View {
     /// raw: the stored id can name a deleted playlist, or Combined can fall back
     /// to its priority-1 member, and auto-sync has to follow every surface there.
     private var catalogScope: CatalogScope {
-        playlists.scope(for: selectedPlaylistID, isPremium: premium.isPremium)
+        playlists.scope(for: selectedPlaylistID)
     }
 
     /// The content tabs in the tab bar: an isolated playlist's own choice
@@ -114,7 +113,7 @@ struct MainTabView: View {
     }
 
     /// Whether the browse UI is covered: downloads, the add-device sheet (not a link
-    /// still waiting for it), or a playlist / profile switch. Players, paywalls and Settings (a toolbar sheet this root can't see) report themselves.
+    /// still waiting for it), or a playlist / profile switch. Players and Settings (a toolbar sheet this root can't see) report themselves.
     private var hasBlockingPresentation: Bool {
         hasOwnPresentation || router.presentedCloudPairing != nil
     }
@@ -214,7 +213,7 @@ struct MainTabView: View {
             // cached catalog instead. This is also where a playlist deferred
             // at launch for not being on screen gets its turn. Keyed on the
             // resolved scope rather than the stored selection, so a member
-            // joining Combined, or Pro unlocking it, counts as a switch too.
+            // joining Combined counts as a switch too.
             let deferred = playlistSwitch?.consumeDeferredDueSync() == true
             enqueueDueSyncs(deferred ? [] : playlists.members(of: catalogScope))
         }
@@ -510,7 +509,7 @@ struct MainTabView: View {
         let restriction = contentRestriction
         let matcher = CatalogScope.Matcher(catalogScope)
         let matches = ((try? modelContext.fetch(descriptor)) ?? [])
-            .filter { !restriction.hides(categoryID: $0.categoryId) && !playlists.isLocked(contentID: $0.id) }
+            .filter { !restriction.hides(categoryID: $0.categoryId) }
         return matches.first { matcher.contains($0.id, .movies) } ?? matches.first
     }
 
@@ -519,16 +518,15 @@ struct MainTabView: View {
         let restriction = contentRestriction
         let matcher = CatalogScope.Matcher(catalogScope)
         let matches = ((try? modelContext.fetch(descriptor)) ?? [])
-            .filter { !restriction.hides(categoryID: $0.categoryId) && !playlists.isLocked(contentID: $0.id) }
+            .filter { !restriction.hides(categoryID: $0.categoryId) }
         return matches.first { matcher.contains($0.id, .series) } ?? matches.first
     }
 
     // MARK: - Automatic sync
 
-    /// A playlist the free plan locks never syncs.
     private func enqueueDueSyncs(_ candidates: [Playlist]) {
         autoSyncQueue.enqueueDue(
-            candidates.filter { !playlists.isLocked($0) },
+            candidates,
             scope: catalogScope,
             frequency: syncFrequency,
             context: modelContext

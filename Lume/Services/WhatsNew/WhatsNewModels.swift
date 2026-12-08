@@ -79,8 +79,6 @@ nonisolated struct WhatsNewItem: Identifiable {
     let summary: LocalizedStringResource
     /// Where the feature exists. An item is never shown anywhere else.
     var platforms: Set<WhatsNewPlatform> = Set(WhatsNewPlatform.allCases)
-    /// Marks a Lume Pro feature with the crown.
-    var isPro = false
 }
 
 /// What one feature release (x.y) brought.

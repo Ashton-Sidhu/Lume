@@ -11,7 +11,7 @@ import SwiftUI
 /// A top-level Settings category — one root row on iOS / macOS, one sidebar
 /// entry on tvOS.
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case premium, profiles
+    case profiles
     case playlists, epg, library
     case home, liveTV, sports, appearance
     case player, downloads
@@ -24,7 +24,6 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
-        case .premium: "Lume Pro"
         case .profiles: "Profiles"
         case .playlists: "Playlists"
         case .epg: "TV Guide"
@@ -46,7 +45,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var group: SettingsCategoryGroup {
         switch self {
-        case .premium, .profiles: .account
+        case .profiles: .account
         case .playlists, .epg, .library: .content
         case .home, .liveTV, .sports, .appearance: .experience
         case .player, .downloads: .playback
@@ -127,7 +126,6 @@ enum SettingsCategoryGroup: CaseIterable {
         /// sub-settings pages use.
         var systemImage: String {
             switch self {
-            case .premium: "crown"
             case .profiles: "person.crop.circle"
             case .playlists: "tv"
             case .epg: "list.clipboard"
@@ -149,7 +147,7 @@ enum SettingsCategoryGroup: CaseIterable {
     }
 
     /// A root row: the icon and title, and — only where the page behind it is a
-    /// single choice, or for the Lume Pro / Sync status — the current value.
+    /// single choice, or for Sync status — the current value.
     struct SettingsCategoryRowLabel: View {
         let category: SettingsCategory
         var value: Text?

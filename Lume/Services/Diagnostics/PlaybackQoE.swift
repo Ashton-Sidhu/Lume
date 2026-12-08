@@ -60,11 +60,30 @@ nonisolated struct EngineQoEStats: Codable, Equatable {
 /// The whole QoE picture, keyed by `PlayerEngineKind.rawValue`.
 nonisolated struct PlaybackQoESummary: Codable, Equatable {
     var engines: [String: EngineQoEStats] = [:]
+    /// Live sessions again, split by the container they opened in
+    /// (`LiveContainer.label`): the numbers behind the HLS-or-MPEG-TS default.
+    /// Only switchable channels, so both sides come from the same providers.
+    var liveContainers: [String: EngineQoEStats] = [:]
     var engineFallbacks = 0
+    /// Failed starts the host retried in the channel's other container.
+    var containerRetries = 0
     var updatedAt: Date?
 
     var totalSessions: Int {
         engines.values.reduce(0) { $0 + $1.sessions }
+    }
+
+    init() {}
+
+    /// Tolerates summaries persisted before a field existed, which would
+    /// otherwise fail to decode and reset every counter.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        engines = try container.decodeIfPresent([String: EngineQoEStats].self, forKey: .engines) ?? [:]
+        liveContainers = try container.decodeIfPresent([String: EngineQoEStats].self, forKey: .liveContainers) ?? [:]
+        engineFallbacks = try container.decodeIfPresent(Int.self, forKey: .engineFallbacks) ?? 0
+        containerRetries = try container.decodeIfPresent(Int.self, forKey: .containerRetries) ?? 0
+        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt)
     }
 }
 
@@ -84,6 +103,7 @@ final class PlaybackQoE {
     // Current session
     private var engine: PlayerEngineKind?
     private var isLive = false
+    private var liveContainer: LiveContainerChoice?
     private var startupBegan: Date?
     private var firstFrameAt: Date?
     private var stallBegan: Date?
@@ -94,6 +114,7 @@ final class PlaybackQoE {
     /// singleton is a known source of cross-test flakiness in this project.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        containerMemory = LiveContainerMemory(defaults: defaults)
         if let data = defaults.data(forKey: Self.storageKey),
            let decoded = try? JSONDecoder().decode(PlaybackQoESummary.self, from: data)
         {
@@ -104,6 +125,8 @@ final class PlaybackQoE {
     }
 
     private let defaults: UserDefaults
+    /// Keeps a proposed live container once it shows a first frame.
+    private let containerMemory: LiveContainerMemory
 
     /// While any owner holds a suspension, every session hook below is a no-op.
     /// The summary models one stream at a time — join time, rebuffer ratio,
@@ -147,18 +170,21 @@ final class PlaybackQoE {
     ///
     /// Safe to call again for a retry or a live-channel swap — the previous
     /// attempt is closed out first, so a zap counts as its own session.
-    func beginStartup(engine: PlayerEngineKind, isLive: Bool) {
+    /// `liveContainer` is a switchable live channel and its container
+    /// (`PlayableMedia.liveContainerChoice`), `nil` for anything else.
+    func beginStartup(engine: PlayerEngineKind, isLive: Bool, liveContainer: LiveContainerChoice? = nil) {
         guard !isSuspended else { return }
         if startupBegan != nil {
             endSession()
         }
         self.engine = engine
         self.isLive = isLive
+        self.liveContainer = isLive ? liveContainer : nil
         startupBegan = Date()
         firstFrameAt = nil
         stallBegan = nil
         interval = Perf.begin(.playerStartup)
-        mutate(engine) { $0.sessions += 1 }
+        mutateSession(engine) { $0.sessions += 1 }
     }
 
     /// The first frame is on screen. Closes the startup interval and records
@@ -172,7 +198,7 @@ final class PlaybackQoE {
             Perf.end(interval)
             self.interval = nil
         }
-        mutate(engine) {
+        mutateSession(engine) {
             $0.firstFrames += 1
             $0.joinTimeTotal += joinTime
             $0.lastJoinTime = joinTime
@@ -180,8 +206,12 @@ final class PlaybackQoE {
         }
         let name = engine.rawValue
         let live = isLive
+        let container = liveContainer?.container.label ?? "-"
+        if let liveContainer {
+            containerMemory.confirm(liveContainer)
+        }
         Logger.performance.log(
-            "join time \(joinTime, format: .fixed(precision: 2), privacy: .public)s engine=\(name, privacy: .public) live=\(live, privacy: .public)"
+            "join time \(joinTime, format: .fixed(precision: 2), privacy: .public)s engine=\(name, privacy: .public) live=\(live, privacy: .public) container=\(container, privacy: .public)"
         )
         persist()
     }
@@ -199,7 +229,7 @@ final class PlaybackQoE {
         guard !isSuspended, let stallBegan, let engine else { return }
         let seconds = Date().timeIntervalSince(stallBegan)
         self.stallBegan = nil
-        mutate(engine) {
+        mutateSession(engine) {
             $0.rebuffers += 1
             $0.rebufferSeconds += seconds
         }
@@ -210,7 +240,7 @@ final class PlaybackQoE {
     func noteStartupFailure() {
         guard !isSuspended, let engine else { return }
         Perf.event(.playerStartupFailure)
-        mutate(engine) { $0.startupFailures += 1 }
+        mutateSession(engine) { $0.startupFailures += 1 }
         persist()
     }
 
@@ -223,6 +253,18 @@ final class PlaybackQoE {
         let replacement = next.rawValue
         Logger.performance.log(
             "engine fallback \(previous, privacy: .public) -> \(replacement, privacy: .public)"
+        )
+        persist()
+    }
+
+    /// The host is retrying a failed live start in the channel's other container.
+    func noteContainerRetry(to next: LiveContainer) {
+        guard !isSuspended else { return }
+        summary.containerRetries += 1
+        let previous = liveContainer?.container.label ?? "none"
+        let replacement = next.label
+        Logger.performance.log(
+            "container retry \(previous, privacy: .public) -> \(replacement, privacy: .public)"
         )
         persist()
     }
@@ -243,25 +285,26 @@ final class PlaybackQoE {
         }
         if let stallBegan {
             let seconds = Date().timeIntervalSince(stallBegan)
-            mutate(engine) {
+            mutateSession(engine) {
                 $0.rebuffers += 1
                 $0.rebufferSeconds += seconds
             }
         }
         if let firstFrameAt {
             let watched = Date().timeIntervalSince(firstFrameAt)
-            mutate(engine) { $0.watchedSeconds += watched }
+            mutateSession(engine) { $0.watchedSeconds += watched }
         } else if !countingExit {
-            mutate(engine) { $0.sessions = max(0, $0.sessions - 1) }
+            mutateSession(engine) { $0.sessions = max(0, $0.sessions - 1) }
         } else {
             let waited = Date().timeIntervalSince(startupBegan)
-            mutate(engine) { $0.exitsBeforeVideoStart += 1 }
+            mutateSession(engine) { $0.exitsBeforeVideoStart += 1 }
             let name = engine.rawValue
             Logger.performance.log(
                 "exit before video start after \(waited, format: .fixed(precision: 1), privacy: .public)s engine=\(name, privacy: .public)"
             )
         }
         self.engine = nil
+        liveContainer = nil
         self.startupBegan = nil
         firstFrameAt = nil
         stallBegan = nil
@@ -278,10 +321,16 @@ final class PlaybackQoE {
 
     // MARK: - Private
 
-    private func mutate(_ engine: PlayerEngineKind, _ body: (inout EngineQoEStats) -> Void) {
+    /// Applies `body` to the session's engine stats and, for a switchable live
+    /// channel, to its container's.
+    private func mutateSession(_ engine: PlayerEngineKind, _ body: (inout EngineQoEStats) -> Void) {
         var stats = summary.engines[engine.rawValue] ?? EngineQoEStats()
         body(&stats)
         summary.engines[engine.rawValue] = stats
+        guard let label = liveContainer?.container.label else { return }
+        var containerStats = summary.liveContainers[label] ?? EngineQoEStats()
+        body(&containerStats)
+        summary.liveContainers[label] = containerStats
     }
 
     /// Flushed only at boundaries — first frame, stall end, session end — never

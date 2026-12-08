@@ -100,8 +100,6 @@ private struct LiveChannelRecordButton: View {
                     Label("Record", systemImage: "record.circle")
                 case .stop:
                     Label("Stop Recording", systemImage: "stop.circle")
-                case .locked:
-                    Label("Record", systemImage: "crown")
                 }
             }
             .task { await RecordingServerStore.shared.refreshIfStale(maxAge: .seconds(30)) }

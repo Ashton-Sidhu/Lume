@@ -4,7 +4,7 @@
 //
 //  The Sports row on the Home screen: followed teams' fixtures first, then
 //  followed leagues' (today and the next few days), with an onboarding card when
-//  nothing is followed and a crown-badged upsell when Lume Pro is locked. The
+//  nothing is followed. The
 //  header's "See All" switches to the Sports tab (or opens the hub when the tab
 //  is hidden). The whole rail resolves to the viewer's channels with ONE shared
 //  off-main pass, never per card. The tvOS branch is a full-width focus-section
@@ -46,7 +46,6 @@ struct SportsHomeRail: View {
 
         @AppStorage(SportsSyncService.tabEnabledKey) private var sportsTabEnabled = SportsSyncService.tabEnabledDefault
 
-        @State private var premium = PremiumManager.shared
         @State private var store = SportsStore.shared
         @State private var follows = SportsFollowService.shared
         @State private var epg = EPGSyncService.shared
@@ -55,7 +54,6 @@ struct SportsHomeRail: View {
         @State private var selectedFixture: SportsFixture?
         @State private var pickerFixture: SportsFixture?
         @State private var showManageTeams = false
-        @State private var showPaywall = false
         @State private var showHub = false
         /// The channel the open game sheet marks as just watched.
         @State private var lastWatchedChannelID: String?
@@ -81,7 +79,6 @@ struct SportsHomeRail: View {
                         ChannelPickerSheet(fixture: fixture, resolved: resolved[fixture.id] ?? [], onWatch: watch, lastWatchedChannelID: lastWatchedChannelID)
                     }
                     .sheet(isPresented: $showHub) { hubSheet }
-                    .paywall(isPresented: $showPaywall, highlight: .sportsHub)
                 #if os(iOS) || os(visionOS)
                     .fullScreenCover(item: $playingMedia, onDismiss: reopenGame) { media in
                         FullScreenPlayerView(media: media)
@@ -93,19 +90,13 @@ struct SportsHomeRail: View {
             }
         }
 
-        /// Premium-gated (the hub is a Lume Pro feature). Free users still see a
-        /// crown-badged locked row; premium users see the onboarding card when
-        /// nothing is followed, otherwise the rail only when it has fixtures.
         private func shouldShow(_ fixtures: [SportsFixture]) -> Bool {
-            guard premium.isPremium else { return true }
-            return follows.follows.isEmpty || !fixtures.isEmpty
+            follows.follows.isEmpty || !fixtures.isEmpty
         }
 
         @ViewBuilder
         private func shownContent(_ fixtures: [SportsFixture]) -> some View {
-            if !premium.isPremium {
-                lockedRow
-            } else if follows.follows.isEmpty {
+            if follows.follows.isEmpty {
                 onboardingRow
             } else {
                 railRow(fixtures)
@@ -150,24 +141,6 @@ struct SportsHomeRail: View {
                         title: Text("Follow Your Teams"),
                         message: Text("Add leagues and teams to see fixtures, live scores and standings, with one tap to the channel carrying the game."),
                         accessory: Image(systemName: "chevron.forward")
-                    )
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal)
-            }
-        }
-
-        private var lockedRow: some View {
-            VStack(alignment: .leading, spacing: 12) {
-                header(showSeeAll: false)
-                Button {
-                    showPaywall = true
-                } label: {
-                    promoCard(
-                        icon: "sportscourt.fill",
-                        title: Text(PremiumFeature.sportsHub.title),
-                        message: Text(PremiumFeature.sportsHub.subtitle),
-                        accessory: Image(systemName: "crown.fill")
                     )
                 }
                 .buttonStyle(.plain)
@@ -253,10 +226,9 @@ struct SportsHomeRail: View {
         /// missing or stale, and joins the live poll, so the rail closes out
         /// finished games and moves scores like the hub does. The poll is
         /// reference counted and paired with `onDisappear`, so it is begun
-        /// outside the premium guard; with nothing followed it is idle.
+        /// while the rail is visible.
         private func warm() {
             SportsSyncService.shared.beginLivePolling()
-            guard premium.isPremium else { return }
             store.loadCached(leagueIds: displayLeagueIds)
             SportsSyncService.shared.refreshIfStale()
         }
@@ -266,12 +238,10 @@ struct SportsHomeRail: View {
         /// long playlist import used to leave every Home card without a channel
         /// while the hub, which never waited, showed them.
         private func resolveKey(_ fixtures: [SportsFixture]) -> String {
-            guard premium.isPremium else { return "idle" }
-            return fixtures.map(\.id).joined(separator: ",") + "|" + String(epg.isSyncing) + "|" + String(isSyncBusy)
+            fixtures.map(\.id).joined(separator: ",") + "|" + String(epg.isSyncing) + "|" + String(isSyncBusy)
         }
 
         private func runResolve(_ fixtures: [SportsFixture]) async {
-            guard premium.isPremium else { return }
             guard !fixtures.isEmpty else {
                 resolved = [:]
                 return

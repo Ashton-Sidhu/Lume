@@ -36,10 +36,6 @@ nonisolated enum AppStoreReviewTrigger {
     static let attemptBudget = 3
     /// Rolling window the attempt log is trimmed and counted over.
     static let attemptWindowDays = 365
-    /// How long after a paywall dismissal the prompt stays quiet, so it never
-    /// reads as "we just took your money". Roughly one sitting — a purchase
-    /// itself is neutral, it is only the adjacency that would sting.
-    static let paywallSuppressionHours = 2.0
 
     // MARK: - Inputs
 
@@ -60,8 +56,6 @@ nonisolated enum AppStoreReviewTrigger {
         var sessionWasHealthy: Bool
         var isAppStoreBuild: Bool
         var isChildProfileActive: Bool
-        /// `nil` when the paywall has never been closed on this device.
-        var paywallDismissedAt: Date?
         var now: Date
 
         init(
@@ -75,7 +69,6 @@ nonisolated enum AppStoreReviewTrigger {
             sessionWasHealthy: Bool = true,
             isAppStoreBuild: Bool = true,
             isChildProfileActive: Bool = false,
-            paywallDismissedAt: Date? = nil,
             now: Date
         ) {
             self.completedTitles = completedTitles
@@ -88,7 +81,6 @@ nonisolated enum AppStoreReviewTrigger {
             self.sessionWasHealthy = sessionWasHealthy
             self.isAppStoreBuild = isAppStoreBuild
             self.isChildProfileActive = isChildProfileActive
-            self.paywallDismissedAt = paywallDismissedAt
             self.now = now
         }
     }
@@ -104,7 +96,6 @@ nonisolated enum AppStoreReviewTrigger {
         case unhealthyPlayback
         case notAppStoreBuild
         case childProfile
-        case recentPaywall
     }
 
     nonisolated enum Verdict: Equatable {
@@ -118,12 +109,6 @@ nonisolated enum AppStoreReviewTrigger {
         guard inputs.isAppStoreBuild else { return .skip(.notAppStoreBuild) }
         guard !inputs.isChildProfileActive else { return .skip(.childProfile) }
         guard inputs.sessionWasHealthy else { return .skip(.unhealthyPlayback) }
-
-        if let paywallDismissedAt = inputs.paywallDismissedAt,
-           hours(from: paywallDismissedAt, to: inputs.now) < paywallSuppressionHours
-        {
-            return .skip(.recentPaywall)
-        }
 
         guard isEngaged(inputs) else { return .skip(.notEngagedYet) }
         guard inputs.lastPromptedVersion != inputs.currentVersion else { return .skip(.sameVersion) }
@@ -176,9 +161,5 @@ nonisolated enum AppStoreReviewTrigger {
 
     private static func days(from start: Date, to end: Date) -> Double {
         end.timeIntervalSince(start) / secondsPerDay
-    }
-
-    private static func hours(from start: Date, to end: Date) -> Double {
-        end.timeIntervalSince(start) / (60 * 60)
     }
 }

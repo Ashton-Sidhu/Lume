@@ -36,8 +36,6 @@
             @AppStorage(PlayerSettings.macPlayerPresentationKey)
             private var macPresentationRaw: String = MacPlayerPresentation.default.rawValue
         #endif
-        @State private var premium = PremiumManager.shared
-        @State private var showPaywall = false
 
         /// The stored detail level, resolved through the same fallback the player
         /// uses so a stale or unknown raw value reads as the platform default.
@@ -79,8 +77,8 @@
                     if showsRotateToLandscape {
                         Toggle("Rotate to Landscape", isOn: $rotateToLandscape)
                     }
-                    premiumToggle("Autoplay Next Episode", isOn: $autoPlayNext)
-                    premiumToggle("Show Skip Intro Button", isOn: $showSkipIntroButton)
+                    Toggle("Autoplay Next Episode", isOn: $autoPlayNext)
+                    Toggle("Show Skip Intro Button", isOn: $showSkipIntroButton)
                     Picker("Skip Interval", selection: skipIntervalSelection) {
                         ForEach(PlayerSkipInterval.options, id: \.self) { seconds in
                             Text(verbatim: PlayerSkipInterval(seconds: seconds).displayName).tag(seconds)
@@ -141,8 +139,6 @@
                     Text("While watching a live channel, switch to the same channel in another quality, such as HD, FHD or 4K, when your playlist lists it more than once.")
                 }
 
-                // Free for everyone — deliberately not premium-gated like the
-                // Playback toggles above.
                 Section {
                     Toggle("Show Stream Information", isOn: $streamInfoEnabled)
 
@@ -163,7 +159,6 @@
                 advancedSection
             }
             .platformNavigationTitle("Player")
-            .paywall(isPresented: $showPaywall, highlight: .playbackControls)
         }
 
         private var advancedSection: some View {
@@ -195,28 +190,6 @@
                     Text("Lume plays each stream with your preferred engine and falls back to the next if it can't be played.")
                     // swiftlint:disable:next line_length
                     Text("Streams open in the selected external app instead of Lume's player, when it is installed. Some apps — Infuse among them — play movies and series but no live channels, so you can limit the hand-off to one or the other.")
-                }
-            }
-        }
-
-        /// A Lume Pro switch: free users see it off with a crown, and
-        /// flipping it opens the paywall instead of changing the setting.
-        private func premiumToggle(_ title: LocalizedStringKey, isOn value: Binding<Bool>) -> some View {
-            Toggle(isOn: Binding(
-                get: { premium.isPremium && value.wrappedValue },
-                set: { newValue in
-                    if premium.isPremium {
-                        value.wrappedValue = newValue
-                    } else {
-                        showPaywall = true
-                    }
-                }
-            )) {
-                HStack(spacing: 6) {
-                    Text(title)
-                    if !premium.isPremium {
-                        PremiumBadge()
-                    }
                 }
             }
         }

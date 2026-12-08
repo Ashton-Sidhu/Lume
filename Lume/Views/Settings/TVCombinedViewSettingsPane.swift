@@ -32,7 +32,6 @@
         @Environment(\.modelContext) private var modelContext
         @Environment(CloudSyncCoordinator.self) private var cloudSync: CloudSyncCoordinator?
         @Query(sort: \Playlist.addedAt) private var playlists: [Playlist]
-        @State private var premium = PremiumManager.shared
         /// True while a member is lifted: everything else is disabled so the
         /// remote's up/down move it, and nothing is written until it's placed.
         @State private var isReordering = false
@@ -96,9 +95,6 @@
                 // swiftlint:disable:next line_length
                 Text("Combined View merges the content types you choose from each playlist into one library, grouped by playlist. Include at least two playlists, then choose Combined in Quick Switch (Play/Pause).")
                 Text("Combined View is in beta and may still change.")
-                if !premium.isPremium {
-                    Text("Combined View is part of Lume Pro. Your choices here are kept.")
-                }
             }
             .font(.system(size: 20))
             .foregroundStyle(.secondary)

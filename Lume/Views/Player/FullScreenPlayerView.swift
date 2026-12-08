@@ -46,6 +46,10 @@ struct FullScreenPlayerView: View {
     /// restart the fallback chain for a newly selected stream.
     @State var engineAttempt = 0
 
+    /// The one HLS ⇄ MPEG-TS retry a channel gets before the next engine. See
+    /// `FullScreenPlayerView+LiveContainer`.
+    @State var liveContainerRetry = LiveContainerRetry()
+
     /// Observes the active AirPlay route. Full-screen AirPlay *video* is only
     /// possible through `AVPlayer` (KSPlayer/VLCKit render into their own layers,
     /// so AirPlay would carry only their audio), so while a route is active the
@@ -153,6 +157,9 @@ struct FullScreenPlayerView: View {
             ),
             for: media
         )
+        #if os(macOS)
+            let handle = handle ?? MacPlayerWindowRouter.shared.guidePreview(for: media)
+        #endif
         let adoption = handle == nil ? nil : Self.previewAdoption(
             of: handle, for: media, enginePriority: enginePriority, airPlayActive: CastService.shared.isAirPlayActive
         )
@@ -173,7 +180,7 @@ struct FullScreenPlayerView: View {
     /// The engine driving the current playback attempt. While an AirPlay route is
     /// active, this forces `.avPlayer` — the only engine that can hand full-screen
     /// video to an AirPlay receiver (see `castService`).
-    private var engine: PlayerEngineKind {
+    var engine: PlayerEngineKind {
         isAirPlayOverride ? .avPlayer : priorityEngine
     }
 
@@ -196,17 +203,21 @@ struct FullScreenPlayerView: View {
         !isAirPlayOverride && engineAttempt + 1 < enginePriority.count
     }
 
-    /// Called by an engine when it can't start the stream. Advances to the next
-    /// engine in the priority list if one is available; the engine view rebuilds
-    /// against the new engine. Past the last engine it is only called for a
-    /// Jellyfin/Emby version that has others to try (see `reportsStartupFailure`);
-    /// otherwise the last engine shows its own error overlay instead.
+    /// Called by an engine when it can't start the stream. A switchable live
+    /// channel first retries in its other container on the same engine, since
+    /// a provider that refuses one container refuses it on every engine. Then
+    /// it advances to the next engine in the priority list if one is
+    /// available; the engine view rebuilds against the new engine. Past the
+    /// last engine it is only called for a Jellyfin/Emby version that has
+    /// others to try (see `reportsStartupFailure`); otherwise the last engine
+    /// shows its own error overlay instead.
     private func fallBackToNextEngine() {
+        if retryInOtherLiveContainer() { return }
         guard hasFallbackEngine else { return recoverWithAnotherSource() }
         let failed = engine
         engineAttempt += 1
         PlaybackQoE.shared.noteEngineFallback(to: engine)
-        Logger.player.log("engine \(failed.rawValue, privacy: .public) could not start the stream; falling back to \(engine.rawValue, privacy: .public)")
+        Logger.player.log("engine \(failed.rawValue, privacy: .public) could not play the stream; falling back to \(engine.rawValue, privacy: .public)")
     }
 
     /// An engine reported it can't start the stream. During an AirPlay override
@@ -326,11 +337,10 @@ struct FullScreenPlayerView: View {
             itemNeighbours = resolved
             nextUpMedia = Self.queuedEpisode(from: itemNeighbours)
             skipSegments = nil
-            guard PremiumManager.shared.isPremium,
-                  PlayerSettings.Playback.showSkipIntroButton
-                  || (PlayerSettings.Playback.showNextEpisodeButton && nextUpMedia != nil),
-                  !activeMedia.isLive,
-                  let lookup = IntroSkipResolver.lookup(for: activeMedia.contentRef, in: modelContext)
+            guard PlayerSettings.Playback.showSkipIntroButton
+                || (PlayerSettings.Playback.showNextEpisodeButton && nextUpMedia != nil),
+                !activeMedia.isLive,
+                let lookup = IntroSkipResolver.lookup(for: activeMedia.contentRef, in: modelContext)
             else { return }
             skipSegments = try? await IntroDBClient.shared.segments(
                 imdbId: lookup.imdbId, season: lookup.season, episode: lookup.episode
@@ -418,7 +428,7 @@ struct FullScreenPlayerView: View {
         if showsCastSurface {
             castingSurface
         } else if let media = displayMedia {
-            engineView(for: media)
+            engineView(for: liveContainerRetry.media(media, on: engine))
         } else if JellyfinSourceResolver.itemId(for: activeMedia) != nil {
             sourcePhaseView
         } else if resolveError != nil {
@@ -433,8 +443,8 @@ struct FullScreenPlayerView: View {
 
     @ViewBuilder
     private func engineView(for media: PlayableMedia) -> some View {
-        // Keyed on the engine attempt so falling back tears the failed engine
-        // down and builds the next one fresh, rather than reusing in-flight state.
+        // Keyed on `engineMount` so falling back tears the failed engine down
+        // and builds the next one fresh, rather than reusing in-flight state.
         switch engine {
         case .aetherEngine: aetherEngineView(for: media, skipSegments: skipSegments, onPlaybackFailed: fallBackToNextEngine)
         case .lumeEngine:
@@ -443,12 +453,12 @@ struct FullScreenPlayerView: View {
                 nextUpMedia: nextUpMedia, itemNeighbours: itemNeighbours,
                 skipSegments: skipSegments,
                 reportsStartupFailure: reportsStartupFailure,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 onPlaybackFailed: fallBackToNextEngine,
                 onSelectMedia: switchMedia,
                 onCompleteCurrentItem: completeActiveEpisode, onRemoteAdvance: remoteAdvanceHandler, refreshStreamURL: stalkerURLRefresh
             )
-            .id(engineAttempt)
+            .id(engineMount)
         case .avPlayer:
             let adopted = takeOverAdoptedAVCoordinator()
             AVPlayerEngineView(
@@ -461,35 +471,35 @@ struct FullScreenPlayerView: View {
                 // early would drop slow-to-start streams to audio-only when a
                 // few more seconds would have cast them fine.
                 reportsStartupFailure: isAirPlayOverride || reportsStartupFailure,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 onPlaybackFailed: handlePlaybackFailure,
                 onSelectMedia: switchMedia,
                 onCompleteCurrentItem: completeActiveEpisode, onRemoteAdvance: remoteAdvanceHandler, coordinator: adopted ?? .init(), isAdoptedSession: adopted != nil
             )
-            .id(engineAttempt)
+            .id(engineMount)
         case .ksPlayer:
             KSPlayerEngineView(
                 media: media, clock: clock, mediaSwapper: mediaSwapper,
                 nextUpMedia: nextUpMedia, itemNeighbours: itemNeighbours, skipSegments: skipSegments,
                 reportsStartupFailure: reportsStartupFailure,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 onPlaybackFailed: fallBackToNextEngine,
                 onSelectMedia: switchMedia,
                 onCompleteCurrentItem: completeActiveEpisode, onRemoteAdvance: remoteAdvanceHandler, coordinator: adoptedKSCoordinator ?? .init(), isAdoptedSession: adoptedKSCoordinator != nil
             )
-            .id(engineAttempt)
+            .id(engineMount)
         case .vlcKit:
             VLCPlayerEngineView(
                 media: media, clock: clock, mediaSwapper: mediaSwapper,
                 nextUpMedia: nextUpMedia, itemNeighbours: itemNeighbours,
                 skipSegments: skipSegments,
                 reportsStartupFailure: reportsStartupFailure,
-                usesQuickStartupTimeout: hasFallbackEngine,
+                usesQuickStartupTimeout: usesQuickStartupTimeout,
                 onPlaybackFailed: fallBackToNextEngine,
                 onSelectMedia: switchMedia,
                 onCompleteCurrentItem: completeActiveEpisode, onRemoteAdvance: remoteAdvanceHandler
             )
-            .id(engineAttempt)
+            .id(engineMount)
         }
     }
 

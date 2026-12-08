@@ -31,7 +31,6 @@ nonisolated extension Logger {
     static let sync = LumeLogger(category: "CloudSync")
     static let downloads = LumeLogger(category: "Downloads")
     static let indexing = LumeLogger(category: "Indexing")
-    static let premium = LumeLogger(category: "Premium")
     static let memory = LumeLogger(category: "Memory")
     static let review = LumeLogger(category: "Review")
     static let storage = LumeLogger(category: "Storage")

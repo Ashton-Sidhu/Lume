@@ -4,7 +4,7 @@
 //
 //  The set of playlists a browse surface reads from: one playlist in isolated
 //  mode, the ordered members of the Combined selection otherwise. Resolved by
-//  `[Playlist].scope(for:isPremium:)`; never persisted.
+//  `[Playlist].scope(for:)`; never persisted.
 //
 
 import Foundation
