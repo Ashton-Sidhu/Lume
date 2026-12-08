@@ -104,6 +104,10 @@ resign_framework() {
     [ "${CODE_SIGNING_ALLOWED:-YES}" = "YES" ] || return 0
     identity="${EXPANDED_CODE_SIGN_IDENTITY:-}"
     [ -n "$identity" ] || return 0
+    timestamp=--timestamp=none
+    case "${EXPANDED_CODE_SIGN_IDENTITY_NAME:-}" in
+        "Developer ID Application:"*) timestamp=--timestamp ;;
+    esac
 
     if [ -f "$fw/Versions/Current/Resources/Info.plist" ]; then
         plist="$fw/Versions/Current/Resources/Info.plist"
@@ -122,7 +126,7 @@ resign_framework() {
         --sign "$identity" \
         --identifier "$bid" \
         --preserve-metadata=entitlements,flags \
-        --timestamp=none \
+        "$timestamp" \
         "$fw"
     echo "[fix-ksplayer] re-signed $(basename "$fw") with identifier $bid"
 }

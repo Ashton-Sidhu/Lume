@@ -1,0 +1,203 @@
+#!/bin/bash
+# Build personal, Apple-signed apps using the local Xcode account and Keychain.
+set -euo pipefail
+
+usage() {
+    echo "Usage: Scripts/build-signed.sh [macos|tvos|all]"
+}
+
+case "${1:-all}" in
+    -h|--help) usage; exit 0 ;;
+    all)
+        result=0
+        "$0" macos || result=1
+        "$0" tvos || result=1
+        exit "$result"
+        ;;
+    macos|tvos) platform="$1" ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")/.."
+source Scripts/xcode-storage.sh
+team="${LUME_APPLE_TEAM_ID:-F4AQ9YJ7Q3}"
+bundle_id="${LUME_SIGNING_BUNDLE_ID:-local.ashtonsidhu.Lume}"
+app_group="${LUME_TV_APP_GROUP:-group.$bundle_id}"
+output="${LUME_SIGNING_OUTPUT:-$PWD/build/signing}"
+notary_profile="${LUME_NOTARY_PROFILE:-}"
+
+mkdir -p "$output"
+output="$(cd "$output" && pwd)"
+result_dir="$(mktemp -d "$output/$platform.XXXXXX")"
+work_dir="$(mktemp -d "$output/.work-$platform.XXXXXX")"
+trap 'rm -r "$work_dir"' EXIT
+
+make_entitlements() {
+    local source="$1" destination="$2"
+    cp "$source" "$destination"
+    # Sideload builds use their own Apple identity and run without CloudKit.
+    /usr/libexec/PlistBuddy \
+        -c 'Delete :aps-environment' \
+        -c 'Delete :com.apple.developer.aps-environment' \
+        -c 'Delete :com.apple.developer.icloud-container-identifiers' \
+        -c 'Delete :com.apple.developer.icloud-services' "$destination"
+}
+
+# Keep the playback packages optimized even in local development builds.
+app_optimization=-Onone
+if [[ "$platform" == tvos && "${LUME_TV_AD_HOC:-NO}" == YES ]]; then
+    app_optimization=-O
+fi
+# shellcheck disable=SC2016
+build_args=(
+    -project Lume.xcodeproj -configuration Sideload
+    -clonedSourcePackagesDirPath "$LUME_SHARED_SPM"
+    -packageCachePath "$LUME_PACKAGE_CACHE"
+    -onlyUsePackageVersionsFromResolvedFile
+    "DEVELOPMENT_TEAM=$team"
+    "LUME_INJECT_ENV=${LUME_INJECT_ENV:-YES}"
+    ENABLE_DEBUG_DYLIB=NO
+    'PRODUCT_BUNDLE_IDENTIFIER=$(LUME_BUNDLE_ID_$(TARGET_NAME):default=$(LUME_SIGNING_BUNDLE_PREFIX).framework.$(TARGET_NAME:rfc1034identifier))'
+    "LUME_SIGNING_BUNDLE_PREFIX=$bundle_id"
+    "LUME_BUNDLE_ID_Lume=$bundle_id"
+    'SWIFT_OPTIMIZATION_LEVEL=$(LUME_SIGNING_OPTIMIZATION_$(TARGET_NAME):default=-O)'
+    "LUME_SIGNING_OPTIMIZATION_Lume=$app_optimization"
+)
+
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    # The checkout cache and SwiftPM's repository cache would otherwise each
+    # store the large FFmpeg repositories on the same hosted runner.
+    build_args+=(-disablePackageRepositoryCache -jobs 2)
+fi
+
+if [[ "$platform" == macos ]]; then
+    identity="${LUME_MAC_SIGNING_IDENTITY:-}"
+    if [[ -z "$identity" ]]; then
+        identity="$(security find-identity -v -p codesigning |
+            awk -v team="$team" '/Developer ID Application:/ && index($0, "(" team ")") { print $2 }' |
+            sort -u)"
+    fi
+    if [[ -z "$identity" || "$identity" == *$'\n'* ]]; then
+        echo "Set LUME_MAC_SIGNING_IDENTITY to a Developer ID Application certificate in your Keychain." >&2
+        exit 1
+    fi
+    make_entitlements Lume/Lume.entitlements "$work_dir/mac.entitlements"
+    if [[ -n "$notary_profile" ]]; then
+        build_args+=(LUME_INJECT_ENV=NO)
+    fi
+    app="$work_dir/DerivedData/Build/Products/Sideload/Lume.app"
+    build_args+=(
+        -scheme Lume -derivedDataPath "$work_dir/DerivedData"
+        -destination "platform=macOS,arch=$(uname -m)"
+        "ARCHS=$(uname -m)" ONLY_ACTIVE_ARCH=YES
+        CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$identity"
+        "CODE_SIGN_ENTITLEMENTS=$work_dir/mac.entitlements"
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+        ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS=--timestamp REGISTER_APP_GROUPS=NO
+    )
+else
+    make_entitlements Lume/Lume-tvOS.entitlements "$work_dir/tv.entitlements"
+    cp LumeTopShelf/LumeTopShelf.entitlements "$work_dir/topshelf.entitlements"
+    for entitlements in "$work_dir/tv.entitlements" "$work_dir/topshelf.entitlements"; do
+        /usr/libexec/PlistBuddy -c "Set :com.apple.security.application-groups:0 $app_group" "$entitlements"
+    done
+    app_profile="${LUME_TV_APP_PROFILE:-}"
+    topshelf_profile="${LUME_TV_TOPSHELF_PROFILE:-}"
+    tv_signing_identity="Apple Development"
+    if [[ "${LUME_TV_AD_HOC:-NO}" == YES ]]; then
+        if [[ -z "$app_profile" || -z "$topshelf_profile" ]]; then
+            echo "Ad Hoc signing requires the installed profiles for Lume and Top Shelf." >&2
+            exit 1
+        fi
+        tv_signing_identity="${LUME_TV_SIGNING_IDENTITY:-Apple Distribution}"
+        swift_version="$(xcrun swiftc --version)"
+        if [[ "$swift_version" == *'Swift version 6.3.'* ]]; then
+            # Swift 6.3 crashes in multiple SIL optimization passes for Lume.
+            # Keep LLVM optimization enabled and limit the workaround to the app.
+            # shellcheck disable=SC2016
+            build_args+=(
+                'OTHER_SWIFT_FLAGS=$(inherited) $(LUME_WORKAROUND_$(TARGET_NAME))'
+                'LUME_WORKAROUND_Lume=-Xfrontend -disable-sil-perf-optzns'
+            )
+        fi
+    fi
+    if [[ -n "$app_profile" || -n "$topshelf_profile" ]]; then
+        if [[ -z "$app_profile" || -z "$topshelf_profile" ]]; then
+            echo "Manual tvOS signing requires both LUME_TV_APP_PROFILE and LUME_TV_TOPSHELF_PROFILE." >&2
+            exit 1
+        fi
+        # shellcheck disable=SC2016
+        build_args+=(
+            CODE_SIGN_STYLE=Manual
+            'PROVISIONING_PROFILE_SPECIFIER=$(LUME_PROFILE_$(TARGET_NAME))'
+            "LUME_PROFILE_Lume=$app_profile"
+            "LUME_PROFILE_LumeTopShelf=$topshelf_profile"
+        )
+    else
+        build_args+=(-allowProvisioningUpdates CODE_SIGN_STYLE=Automatic)
+    fi
+    if [[ -n "${LUME_TV_DEVICE:-}" && -z "$app_profile" ]]; then
+        build_args+=(
+            -scheme Lume -derivedDataPath "$work_dir/DerivedData"
+            -destination "platform=tvOS,id=$LUME_TV_DEVICE" -allowProvisioningDeviceRegistration
+        )
+        app="$work_dir/DerivedData/Build/Products/Sideload-appletvos/Lume.app"
+    else
+        build_args+=(-target Lume -sdk appletvos "OBJROOT=$work_dir/Objects" "SYMROOT=$work_dir/Products")
+        app="$work_dir/Products/Sideload-appletvos/Lume.app"
+    fi
+    # Xcode expands the target-specific settings separately for the app and extension.
+    # shellcheck disable=SC2016
+    build_args+=(
+        "CODE_SIGN_IDENTITY=$tv_signing_identity"
+        'CODE_SIGN_ENTITLEMENTS=$(LUME_ENTITLEMENTS_$(TARGET_NAME))'
+        "LUME_BUNDLE_ID_LumeTopShelf=$bundle_id.topshelf"
+        "LUME_ENTITLEMENTS_Lume=$work_dir/tv.entitlements"
+        "LUME_ENTITLEMENTS_LumeTopShelf=$work_dir/topshelf.entitlements"
+        "LUME_APP_GROUP_IDENTIFIER=$app_group"
+    )
+    if [[ -z "$app_profile" && ( -n "${LUME_ASC_KEY_PATH:-}" || -n "${LUME_ASC_KEY_ID:-}" || -n "${LUME_ASC_ISSUER_ID:-}" ) ]]; then
+        if [[ ! -r "${LUME_ASC_KEY_PATH:-}" || -z "${LUME_ASC_KEY_ID:-}" || -z "${LUME_ASC_ISSUER_ID:-}" ]]; then
+            echo "API key signing requires LUME_ASC_KEY_PATH, LUME_ASC_KEY_ID, and LUME_ASC_ISSUER_ID." >&2
+            exit 1
+        fi
+        build_args+=(
+            -authenticationKeyPath "$LUME_ASC_KEY_PATH"
+            -authenticationKeyID "$LUME_ASC_KEY_ID"
+            -authenticationKeyIssuerID "$LUME_ASC_ISSUER_ID"
+        )
+    fi
+fi
+
+echo "Building $platform. Log: $result_dir/build.log"
+if ! xcodebuild build "${build_args[@]}" 2>&1 |
+    awk '!/-authenticationKey(Path|ID|IssuerID)/' >"$result_dir/build.log"; then
+    grep -E '(error:|failed with a nonzero exit code|BUILD FAILED)' "$result_dir/build.log" >&2 ||
+        tail -30 "$result_dir/build.log" >&2
+    exit 1
+fi
+
+if [[ "$platform" == tvos ]]; then
+    extension="$app/PlugIns/LumeTopShelf.appex"
+    for bundle in "$app" "$extension"; do
+        if [[ ! -s "$bundle/embedded.mobileprovision" ]]; then
+            echo "Missing embedded provisioning profile in $(basename "$bundle")." >&2
+            exit 1
+        fi
+        /usr/libexec/PlistBuddy -c 'Print :LumeAppGroupIdentifier' "$bundle/Info.plist" |
+            grep -Fx "$app_group" >/dev/null
+    done
+fi
+
+codesign --verify --deep --strict "$app"
+codesign -dv "$app" 2>&1 | grep -Fx "TeamIdentifier=$team" >/dev/null
+
+if [[ "$platform" == macos && -n "$notary_profile" ]]; then
+    ditto -c -k --keepParent "$app" "$work_dir/Lume.zip"
+    xcrun notarytool submit "$work_dir/Lume.zip" --keychain-profile "$notary_profile" --wait
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+fi
+
+mv "$app" "$result_dir/Lume.app"
+echo "Signed $platform app: $result_dir/Lume.app"

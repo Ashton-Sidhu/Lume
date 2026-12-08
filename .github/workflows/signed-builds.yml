@@ -1,0 +1,122 @@
+name: Signed macOS build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push supersedes a build still running for an older one.
+concurrency:
+  group: signed-macos-build
+  cancel-in-progress: true
+
+jobs:
+  signed-macos:
+    name: Signed macOS
+    # Only the default branch is signed. Artifacts of a public repository can
+    # be downloaded by any signed-in GitHub user.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: Lume
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      LUME_INJECT_ENV: 'NO'
+      LUME_APPLE_TEAM_ID: ${{ vars.LUME_APPLE_TEAM_ID }}
+      LUME_SIGNING_BUNDLE_ID: ${{ vars.LUME_SIGNING_BUNDLE_ID }}
+
+    steps:
+      - name: Check out Lume
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: Lume
+          persist-credentials: false
+      - name: Check out LumeEngine
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: bilipp/LumeEngine
+          ref: 7b72876d7128f536b64b54420ba30d456e9ac66e
+          path: LumeEngine
+          persist-credentials: false
+      - name: Check out LumeCloud
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: bilipp/LumeCloud
+          ref: ee8465c9ae91e86dba22d022a2c361101a55a1fc
+          path: LumeCloud
+          persist-credentials: false
+      - name: Check out LumeRecorder
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: bilipp/LumeRecorder
+          ref: 1155dabe2ad6dc84365f72466947a7fafd203997
+          path: LumeRecorder
+          persist-credentials: false
+      - name: Check the SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          {
+            printf 'LUME_SHARED_SPM=%s/lume-spm\n' "$RUNNER_TEMP"
+            printf 'LUME_PACKAGE_CACHE=%s/lume-package-cache\n' "$RUNNER_TEMP"
+            printf 'LUME_SIGNING_OUTPUT=%s/lume-signed\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+      - name: Install the signing identity
+        env:
+          CERTIFICATE: ${{ secrets.LUME_MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.LUME_CERTIFICATE_PASSWORD }}
+        run: |
+          test -n "$CERTIFICATE" && test -n "$CERTIFICATE_PASSWORD" || {
+            echo "::error::The signing certificate or its password is missing."
+            exit 1
+          }
+          umask 077
+          certificate="$RUNNER_TEMP/lume-signing.p12"
+          keychain="$RUNNER_TEMP/lume-signing.keychain-db"
+          intermediate="$RUNNER_TEMP/lume-intermediate.cer"
+          trap 'rm -f "$certificate" "$intermediate"' EXIT
+          keychain_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$keychain_password"
+          printf '%s' "$CERTIFICATE" | base64 -D > "$certificate"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          import_intermediate() {
+            curl --fail --silent --show-error --retry 3 \
+              "https://www.apple.com/certificateauthority/$1" -o "$intermediate"
+            printf '%s  %s\n' "$2" "$intermediate" | shasum -a 256 -c -
+            security import "$intermediate" -t cert -k "$keychain"
+          }
+          import_intermediate DeveloperIDCA.cer 7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f
+          import_intermediate DeveloperIDG2CA.cer f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a
+          security import "$certificate" -P "$CERTIFICATE_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+      - name: Build and sign
+        run: Scripts/build-signed.sh macos
+      - name: Package the signed build
+        run: |
+          apps=("$LUME_SIGNING_OUTPUT"/*/Lume.app)
+          [[ "${#apps[@]}" == 1 && -d "${apps[0]}" ]]
+          release="$RUNNER_TEMP/lume-artifact"
+          mkdir -p "$release"
+          ditto -c -k --sequesterRsrc --keepParent "${apps[0]}" "$release/Lume-macOS-arm64.zip"
+      - name: Upload the signed app
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: Lume-macos-${{ github.run_number }}
+          path: ${{ runner.temp }}/lume-artifact/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Delete the temporary Keychain
+        if: always()
+        run: |
+          keychain="$RUNNER_TEMP/lume-signing.keychain-db"
+          if [[ -e "$keychain" ]]; then security delete-keychain "$keychain"; fi

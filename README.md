@@ -410,6 +410,60 @@ is. To run on a physical device, open **Signing & Capabilities** for each target
 your own team (and, if needed, a unique bundle identifier) — or clear the team for a
 simulator-only build. Don't commit these personal signing changes back to the repo.
 
+### Signed macOS and Apple TV builds
+
+`Scripts/build-signed.sh all` builds both personal Sideload apps using the
+local Keychain and Xcode account. Run `macos` or `tvos` in place of `all` to
+build one platform. Each run writes its build log and, on success, a verified
+`Lume.app` under `build/signing/`.
+
+- **macOS** uses the team's Developer ID Application certificate. Set
+  `LUME_NOTARY_PROFILE` to an existing `notarytool` Keychain profile to also
+  notarize and staple the app. Notarization builds omit the repository's
+  `.env` values.
+- **tvOS** uses Apple Development signing. Sign in to the developer team in
+  Xcode and pair an Apple TV. For initial provisioning, set `LUME_TV_DEVICE`
+  to the paired device's identifier from `xcrun devicectl list devices`.
+  Xcode provisions both the app and its Top Shelf extension for the team's
+  registered Apple TVs. For a build without an Xcode sign-in, set
+  `LUME_ASC_KEY_PATH`, `LUME_ASC_KEY_ID`, and `LUME_ASC_ISSUER_ID` to use
+  an App Store Connect team API key. If you already have provisioning profiles
+  installed, set `LUME_TV_APP_PROFILE` and `LUME_TV_TOPSHELF_PROFILE` to
+  their names to sign offline with the installed tvOS SDK.
+
+For an optimized tvOS Ad Hoc build, install the Apple Distribution identity and
+both Ad Hoc profiles for the registered Apple TV, then run:
+
+```bash
+LUME_TV_AD_HOC=YES \
+  LUME_TV_APP_PROFILE='Lume Local tvOS Ad Hoc' \
+  LUME_TV_TOPSHELF_PROFILE='Lume Top Shelf tvOS Ad Hoc' \
+  Scripts/build-signed.sh tvos
+```
+
+The fork defaults to team `F4AQ9YJ7Q3` and bundle ID
+`local.ashtonsidhu.Lume`. Set `LUME_APPLE_TEAM_ID` and
+`LUME_SIGNING_BUNDLE_ID` to use different values. The tvOS app and extension
+share `group.<bundle-id>` by default, configurable via `LUME_TV_APP_GROUP`.
+
+#### Signed macOS build on GitHub Actions
+
+**Signed macOS build** runs on every push to `main`, and can be run by hand from
+Actions on the default branch; a newer push cancels a build still running. It
+builds on an Apple Silicon runner and uploads the Developer ID–signed app as a ZIP to the
+run, kept for 14 days. The app is not notarized. On a public repository any
+signed-in GitHub user can download that artifact. The runner omits local
+`.env` values. The tvOS app goes to TestFlight from a Mac instead.
+
+Set these repository secrets before the first run:
+
+- `LUME_MACOS_CERTIFICATE` contains the base64-encoded, password-protected
+  Developer ID Application identity, exported as a PKCS#12 file.
+- `LUME_CERTIFICATE_PASSWORD` contains the password used for that export.
+
+For a different signing team or bundle ID, set the repository variables
+`LUME_APPLE_TEAM_ID` and `LUME_SIGNING_BUNDLE_ID`.
+
 ---
 
 ## Configuration
