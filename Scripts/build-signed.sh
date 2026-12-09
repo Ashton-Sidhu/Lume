@@ -217,6 +217,15 @@ else
         git -C "$checkout" apply "$patch"
         echo "Patched $package with $(basename "$patch")."
     done
+    if [[ "$platform" == macos ]]; then
+        # The build's script phase converts KSPlayer's shallow macOS framework
+        # slices to the deep layout, but only after Xcode has planned the copy
+        # and signing for the shallow one. Convert them first, so every build
+        # (and any reuse of its DerivedData) plans the layout it will find.
+        fixed="$(PLATFORM_NAME=macosx BUILD_DIR="$work_dir/none" BUILT_PRODUCTS_DIR="$work_dir/none" \
+            Scripts/fix-ksplayer-frameworks.sh)"
+        echo "Restructured $(grep -c Restructured <<<"$fixed" || true) KSPlayer frameworks."
+    fi
     if [[ -n "${LUME_PRUNE_PACKAGES:-}" ]]; then
         Scripts/prune-package-clone.py "$LUME_SHARED_SPM" \
             Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved "$LUME_PRUNE_PACKAGES"

@@ -84,16 +84,21 @@ jobs:
       - name: Use the restored packages
         if: steps.packages.outputs.cache-hit == 'true'
         run: echo LUME_PACKAGES_RESOLVED=YES >> "$GITHUB_ENV"
+      # Xcode passes the runner's CPU count to the Swift compiler (-j), and a
+      # changed command line recompiles every module. Hosted runners differ.
+      - name: Count the CPUs
+        id: cpus
+        run: echo "count=$(sysctl -n hw.activecpu)" >> "$GITHUB_OUTPUT"
       # DerivedData from the latest build with the same toolchain, packages,
-      # companion repositories (their refs are in this file) and build script.
-      # Saved under this commit, so the next push starts from it.
+      # companion repositories (their refs are in this file), build script and
+      # CPU count. Saved under this commit, so the next push starts from it.
       - name: Restore the previous build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/lume-dd
-          key: lume-dd-macos-v3-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh', 'Lume/Scripts/prune-package-clone.py') }}-${{ github.sha }}
+          key: lume-dd-macos-v4-cpu${{ steps.cpus.outputs.count }}-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh', 'Lume/Scripts/prune-package-clone.py') }}-${{ github.sha }}
           restore-keys: |
-            lume-dd-macos-v3-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh', 'Lume/Scripts/prune-package-clone.py') }}-
+            lume-dd-macos-v4-cpu${{ steps.cpus.outputs.count }}-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh', 'Lume/Scripts/prune-package-clone.py') }}-
       # Restored files have new inodes on a different volume; mtimes pinned to
       # the last commit and file sizes decide what changed.
       - name: Prepare an incremental build
