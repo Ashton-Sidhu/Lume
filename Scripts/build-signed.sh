@@ -67,11 +67,21 @@ build_args=(
     "LUME_SIGNING_OPTIMIZATION_Lume=$app_optimization"
 )
 
+if [[ -n "${LUME_SIGNING_DERIVED_DATA:-}" ]]; then
+    # A reused DerivedData only pays off with incremental compilation: in
+    # whole-module mode any change recompiles all of the app's Swift files.
+    # shellcheck disable=SC2016
+    build_args+=(
+        'SWIFT_COMPILATION_MODE=$(LUME_SIGNING_COMPILATION_$(TARGET_NAME):default=wholemodule)'
+        LUME_SIGNING_COMPILATION_Lume=singlefile
+    )
+fi
+
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     # The checkout cache and SwiftPM's repository cache would otherwise each
     # store the large FFmpeg repositories on the same hosted runner.
     # Index data only serves an editor.
-    build_args+=(-disablePackageRepositoryCache -jobs 2 COMPILER_INDEX_STORE_ENABLE=NO)
+    build_args+=(-disablePackageRepositoryCache -jobs 2 -showBuildTimingSummary COMPILER_INDEX_STORE_ENABLE=NO)
 fi
 
 if [[ "$platform" == macos ]]; then
@@ -176,31 +186,42 @@ fi
 # A few pinned packages don't compile with this Xcode as published. Resolve
 # the packages, then apply each Patches/<Package>-<version>-*.patch to its
 # checkout once, so every machine builds the same source.
-resolve_args=(
-    -project Lume.xcodeproj -scheme Lume
-    -clonedSourcePackagesDirPath "$LUME_SHARED_SPM"
-    -packageCachePath "$LUME_PACKAGE_CACHE"
-    -onlyUsePackageVersionsFromResolvedFile
-)
-if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
-    resolve_args+=(-disablePackageRepositoryCache)
-fi
-echo "Resolving packages."
-xcodebuild -resolvePackageDependencies "${resolve_args[@]}" >"$result_dir/resolve.log" 2>&1 || {
-    tail -30 "$result_dir/resolve.log" >&2
-    exit 1
-}
-for patch in "$PWD"/Patches/*.patch; do
-    [[ -e "$patch" ]] || continue
-    package="$(basename "$patch")"
-    package="${package%%-*}"
-    checkout="$LUME_SHARED_SPM/checkouts/$package"
-    if git -C "$checkout" apply --reverse --check "$patch" 2>/dev/null; then
-        continue
+#
+# LUME_PACKAGES_RESOLVED=YES (CI, after restoring the patched checkouts from
+# its cache) skips that and builds the checkouts as they are: the cache leaves
+# out SwiftPM's 3.5 GB of repository clones, which only resolving reads.
+if [[ "${LUME_PACKAGES_RESOLVED:-NO}" == YES ]]; then
+    build_args+=(-disableAutomaticPackageResolution -skipPackageUpdates)
+else
+    resolve_args=(
+        -project Lume.xcodeproj -scheme Lume
+        -clonedSourcePackagesDirPath "$LUME_SHARED_SPM"
+        -packageCachePath "$LUME_PACKAGE_CACHE"
+        -onlyUsePackageVersionsFromResolvedFile
+    )
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+        resolve_args+=(-disablePackageRepositoryCache)
     fi
-    git -C "$checkout" apply "$patch"
-    echo "Patched $package with $(basename "$patch")."
-done
+    echo "Resolving packages."
+    xcodebuild -resolvePackageDependencies "${resolve_args[@]}" >"$result_dir/resolve.log" 2>&1 || {
+        tail -30 "$result_dir/resolve.log" >&2
+        exit 1
+    }
+    for patch in "$PWD"/Patches/*.patch; do
+        [[ -e "$patch" ]] || continue
+        package="$(basename "$patch")"
+        package="${package%%-*}"
+        checkout="$LUME_SHARED_SPM/checkouts/$package"
+        if git -C "$checkout" apply --reverse --check "$patch" 2>/dev/null; then
+            continue
+        fi
+        git -C "$checkout" apply "$patch"
+        echo "Patched $package with $(basename "$patch")."
+    done
+    if [[ -n "${LUME_PRUNE_PACKAGES:-}" ]]; then
+        Scripts/prune-package-slices.py "$LUME_SHARED_SPM" "$LUME_PRUNE_PACKAGES"
+    fi
+fi
 
 echo "Building $platform. Log: $result_dir/build.log"
 if ! xcodebuild build "${build_args[@]}" 2>&1 |
