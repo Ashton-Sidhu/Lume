@@ -19,7 +19,7 @@ jobs:
     # Only the default branch is signed. Artifacts of a public repository can
     # be downloaded by any signed-in GitHub user.
     if: github.ref_name == github.event.repository.default_branch
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 60
     defaults:
       run:
