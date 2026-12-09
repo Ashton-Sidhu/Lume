@@ -36,6 +36,8 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           path: Lume
+          # Full history, so each file's mtime can come from its last commit.
+          fetch-depth: 0
           persist-credentials: false
       - name: Check out LumeEngine
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -66,7 +68,27 @@ jobs:
             printf 'LUME_SHARED_SPM=%s/lume-spm\n' "$RUNNER_TEMP"
             printf 'LUME_PACKAGE_CACHE=%s/lume-package-cache\n' "$RUNNER_TEMP"
             printf 'LUME_SIGNING_OUTPUT=%s/lume-signed\n' "$RUNNER_TEMP"
+            printf 'LUME_SIGNING_DERIVED_DATA=%s/lume-dd\n' "$RUNNER_TEMP"
           } >> "$GITHUB_ENV"
+      # Packages: about 4.5 GB of checkouts and binary artifacts, fetched again
+      # only when the pinned versions or the patches change.
+      - name: Restore the package checkouts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lume-spm
+          key: lume-spm-macos-v1-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**') }}
+      # DerivedData from the latest build with the same toolchain, packages,
+      # companion repositories (their refs are in this file) and build script.
+      # Saved under this commit, so the next push starts from it.
+      - name: Restore the previous build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lume-dd
+          key: lume-dd-macos-v1-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh') }}-${{ github.sha }}
+          restore-keys: |
+            lume-dd-macos-v1-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh') }}-
+      - name: Pin source timestamps
+        run: Scripts/pin-source-mtimes.py . ../LumeEngine ../LumeCloud ../LumeRecorder
       - name: Install the signing identity
         env:
           CERTIFICATE: ${{ secrets.LUME_MACOS_CERTIFICATE }}

@@ -31,6 +31,9 @@ output="$(cd "$output" && pwd)"
 result_dir="$(mktemp -d "$output/$platform.XXXXXX")"
 work_dir="$(mktemp -d "$output/.work-$platform.XXXXXX")"
 trap 'rm -r "$work_dir"' EXIT
+# A fixed DerivedData path (CI restores it from a cache) lets the build reuse
+# what an earlier run compiled; by default every run starts clean.
+derived_data="${LUME_SIGNING_DERIVED_DATA:-$work_dir/DerivedData}"
 
 make_entitlements() {
     local source="$1" destination="$2"
@@ -67,7 +70,8 @@ build_args=(
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     # The checkout cache and SwiftPM's repository cache would otherwise each
     # store the large FFmpeg repositories on the same hosted runner.
-    build_args+=(-disablePackageRepositoryCache -jobs 2)
+    # Index data only serves an editor.
+    build_args+=(-disablePackageRepositoryCache -jobs 2 COMPILER_INDEX_STORE_ENABLE=NO)
 fi
 
 if [[ "$platform" == macos ]]; then
@@ -85,9 +89,9 @@ if [[ "$platform" == macos ]]; then
     if [[ -n "$notary_profile" ]]; then
         build_args+=(LUME_INJECT_ENV=NO)
     fi
-    app="$work_dir/DerivedData/Build/Products/Sideload/Lume.app"
+    app="$derived_data/Build/Products/Sideload/Lume.app"
     build_args+=(
-        -scheme Lume -derivedDataPath "$work_dir/DerivedData"
+        -scheme Lume -derivedDataPath "$derived_data"
         -destination "platform=macOS,arch=$(uname -m)"
         "ARCHS=$(uname -m)" ONLY_ACTIVE_ARCH=YES
         CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$identity"
@@ -138,10 +142,10 @@ else
     fi
     if [[ -n "${LUME_TV_DEVICE:-}" && -z "$app_profile" ]]; then
         build_args+=(
-            -scheme Lume -derivedDataPath "$work_dir/DerivedData"
+            -scheme Lume -derivedDataPath "$derived_data"
             -destination "platform=tvOS,id=$LUME_TV_DEVICE" -allowProvisioningDeviceRegistration
         )
-        app="$work_dir/DerivedData/Build/Products/Sideload-appletvos/Lume.app"
+        app="$derived_data/Build/Products/Sideload-appletvos/Lume.app"
     else
         build_args+=(-target Lume -sdk appletvos "OBJROOT=$work_dir/Objects" "SYMROOT=$work_dir/Products")
         app="$work_dir/Products/Sideload-appletvos/Lume.app"
@@ -228,5 +232,6 @@ if [[ "$platform" == macos && -n "$notary_profile" ]]; then
     xcrun stapler validate "$app"
 fi
 
-mv "$app" "$result_dir/Lume.app"
+# Copied, not moved: a reused DerivedData keeps its product for the next run.
+ditto "$app" "$result_dir/Lume.app"
 echo "Signed $platform app: $result_dir/Lume.app"

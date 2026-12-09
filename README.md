@@ -453,7 +453,11 @@ Actions on the default branch; a newer push cancels a build still running. It
 builds on an Apple Silicon runner and uploads the Developer ID–signed app as a ZIP to the
 run, kept for 14 days. The app is not notarized. On a public repository any
 signed-in GitHub user can download that artifact. The runner omits local
-`.env` values. The tvOS app goes to TestFlight from a Mac instead.
+`.env` values. It caches the package checkouts and the previous build's
+DerivedData, and pins each source file's mtime to its last commit
+(`Scripts/pin-source-mtimes.py`), so a push recompiles only what changed;
+new package versions, patches or a changed workflow or build script start
+from a clean build. The tvOS app goes to TestFlight from a Mac instead.
 
 Set these repository secrets before the first run:
 
