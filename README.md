@@ -453,9 +453,9 @@ Actions on the default branch; a newer push cancels a build still running. It
 builds on an Apple Silicon runner and uploads the Developer ID–signed app as a ZIP to the
 run, kept for 14 days. The app is not notarized. On a public repository any
 signed-in GitHub user can download that artifact. The runner omits local
-`.env` values. It caches the package checkouts, pruned to their macOS slices
-(`Scripts/prune-package-slices.py`) and without SwiftPM's repository clones,
-and the previous build's DerivedData. Each source file's mtime is pinned to
+`.env` values. It caches the package clone, pruned to its macOS slices and shallow
+repository clones (`Scripts/prune-package-clone.py`), and the previous
+build's DerivedData. Each source file's mtime is pinned to
 its last commit (`Scripts/pin-source-mtimes.py`), and with a reused
 DerivedData the app compiles incrementally instead of whole-module, so a push
 recompiles only what changed. New package versions, patches or a changed

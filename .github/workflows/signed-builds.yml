@@ -69,22 +69,18 @@ jobs:
             printf 'LUME_PACKAGE_CACHE=%s/lume-package-cache\n' "$RUNNER_TEMP"
             printf 'LUME_SIGNING_OUTPUT=%s/lume-signed\n' "$RUNNER_TEMP"
             printf 'LUME_SIGNING_DERIVED_DATA=%s/lume-dd\n' "$RUNNER_TEMP"
-            # Slices for other platforms are dropped after resolving and never
-            # reach the cache.
+            # After resolving, the package clone drops other platforms' slices
+            # and the repositories' history, so they never reach the cache.
             printf 'LUME_PRUNE_PACKAGES=macos\n'
           } >> "$GITHUB_ENV"
-      # Packages: the patched checkouts and binary artifacts, pruned to their
-      # macOS slices (about 1.2 GB). SwiftPM's repository clones (3.5 GB) are
-      # left out: only resolving reads them, and a restored cache skips it.
+      # Packages: the patched and pruned clone (about 1.5 GB of 8 GB). A
+      # restored clone builds as it is, without resolving.
       - name: Restore the package checkouts
         id: packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ${{ runner.temp }}/lume-spm/checkouts
-            ${{ runner.temp }}/lume-spm/artifacts
-            ${{ runner.temp }}/lume-spm/workspace-state.json
-          key: lume-spm-macos-v2-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/Scripts/prune-package-slices.py') }}
+          path: ${{ runner.temp }}/lume-spm
+          key: lume-spm-macos-v3-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/Scripts/prune-package-clone.py') }}
       - name: Use the restored packages
         if: steps.packages.outputs.cache-hit == 'true'
         run: echo LUME_PACKAGES_RESOLVED=YES >> "$GITHUB_ENV"
@@ -95,9 +91,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/lume-dd
-          key: lume-dd-macos-v2-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh', 'Lume/Scripts/prune-package-slices.py') }}-${{ github.sha }}
+          key: lume-dd-macos-v3-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh', 'Lume/Scripts/prune-package-clone.py') }}-${{ github.sha }}
           restore-keys: |
-            lume-dd-macos-v2-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh', 'Lume/Scripts/prune-package-slices.py') }}-
+            lume-dd-macos-v3-${{ hashFiles('Lume/Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Lume/Patches/**', 'Lume/.github/workflows/signed-builds.yml', 'Lume/Scripts/build-signed.sh', 'Lume/Scripts/prune-package-clone.py') }}-
       # Restored files have new inodes on a different volume; mtimes pinned to
       # the last commit and file sizes decide what changed.
       - name: Prepare an incremental build

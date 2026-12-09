@@ -187,9 +187,8 @@ fi
 # the packages, then apply each Patches/<Package>-<version>-*.patch to its
 # checkout once, so every machine builds the same source.
 #
-# LUME_PACKAGES_RESOLVED=YES (CI, after restoring the patched checkouts from
-# its cache) skips that and builds the checkouts as they are: the cache leaves
-# out SwiftPM's 3.5 GB of repository clones, which only resolving reads.
+# LUME_PACKAGES_RESOLVED=YES (CI, after restoring the patched and pruned clone
+# from its cache) skips that and builds the checkouts as they are.
 if [[ "${LUME_PACKAGES_RESOLVED:-NO}" == YES ]]; then
     build_args+=(-disableAutomaticPackageResolution -skipPackageUpdates)
 else
@@ -219,7 +218,8 @@ else
         echo "Patched $package with $(basename "$patch")."
     done
     if [[ -n "${LUME_PRUNE_PACKAGES:-}" ]]; then
-        Scripts/prune-package-slices.py "$LUME_SHARED_SPM" "$LUME_PRUNE_PACKAGES"
+        Scripts/prune-package-clone.py "$LUME_SHARED_SPM" \
+            Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved "$LUME_PRUNE_PACKAGES"
     fi
 fi
 
