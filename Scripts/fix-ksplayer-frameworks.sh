@@ -11,6 +11,13 @@
 # finish).
 set -e
 
+# Scripts/build-signed.sh runs this on the package clone before the build and
+# sets LUME_KSPLAYER_SLICES_FIXED, because this phase doesn't block the embed
+# copies and can race them. Embedded copies of fixed slices need nothing more.
+if [ "${LUME_KSPLAYER_SLICES_FIXED:-NO}" = YES ]; then
+    exit 0
+fi
+
 # ---- helpers -----------------------------------------------------------------
 
 # Set to 1 by fix_bundle_id / fix_min_os when they actually rewrite a plist, so

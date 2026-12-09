@@ -217,19 +217,22 @@ else
         git -C "$checkout" apply "$patch"
         echo "Patched $package with $(basename "$patch")."
     done
-    if [[ "$platform" == macos ]]; then
-        # The build's script phase converts KSPlayer's shallow macOS framework
-        # slices to the deep layout, but only after Xcode has planned the copy
-        # and signing for the shallow one. Convert them first, so every build
-        # (and any reuse of its DerivedData) plans the layout it will find.
-        fixed="$(PLATFORM_NAME=macosx BUILD_DIR="$work_dir/none" BUILT_PRODUCTS_DIR="$work_dir/none" \
-            Scripts/fix-ksplayer-frameworks.sh)"
-        echo "Restructured $(grep -c Restructured <<<"$fixed" || true) KSPlayer frameworks."
-    fi
     if [[ -n "${LUME_PRUNE_PACKAGES:-}" ]]; then
         Scripts/prune-package-clone.py "$LUME_SHARED_SPM" \
             Lume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved "$LUME_PRUNE_PACKAGES"
     fi
+fi
+
+if [[ "$platform" == macos ]]; then
+    # The Lume target's script phase converts KSPlayer's shallow macOS slices
+    # to the deep layout mid-build: after Xcode has planned their copy and
+    # signing for the shallow one, and while the embed copies (which don't wait
+    # for it) may be writing the same frameworks. Fix the slices here instead,
+    # so every build plans the layout it finds, and skip the phase.
+    fixed="$(PLATFORM_NAME=macosx BUILD_DIR="$work_dir/none" BUILT_PRODUCTS_DIR="$work_dir/none" \
+        Scripts/fix-ksplayer-frameworks.sh)"
+    echo "Restructured $(grep -c Restructured <<<"$fixed" || true) KSPlayer frameworks."
+    build_args+=(LUME_KSPLAYER_SLICES_FIXED=YES)
 fi
 
 echo "Building $platform. Log: $result_dir/build.log"
