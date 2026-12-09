@@ -221,9 +221,12 @@ is_macos_build() {
 }
 
 # ---- patch each XCFramework slice in the SwiftPM checkouts ------------------
+# Builds that share one package clone (`-clonedSourcePackagesDirPath`, see
+# Scripts/xcode-storage.sh) keep the checkouts there instead of DerivedData.
 
-if [ -d "$CHECKOUTS" ]; then
-    find "$CHECKOUTS" -name "*.xcframework" -type d 2>/dev/null | while read -r xcf; do
+for checkouts in "$CHECKOUTS" "${LUME_SHARED_SPM:+$LUME_SHARED_SPM/checkouts}"; do
+    [ -n "$checkouts" ] && [ -d "$checkouts" ] || continue
+    find "$checkouts" -name "*.xcframework" -type d 2>/dev/null | while read -r xcf; do
         # Pick the slice for the platform we're building.
         if is_macos_build; then
             slice_pattern="macos-*"
@@ -246,7 +249,7 @@ if [ -d "$CHECKOUTS" ]; then
             done
         done
     done
-fi
+done
 
 # ---- patch frameworks already staged in BUILT_PRODUCTS_DIR ------------------
 

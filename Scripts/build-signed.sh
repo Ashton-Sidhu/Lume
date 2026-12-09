@@ -169,6 +169,35 @@ else
     fi
 fi
 
+# A few pinned packages don't compile with this Xcode as published. Resolve
+# the packages, then apply each Patches/<Package>-<version>-*.patch to its
+# checkout once, so every machine builds the same source.
+resolve_args=(
+    -project Lume.xcodeproj -scheme Lume
+    -clonedSourcePackagesDirPath "$LUME_SHARED_SPM"
+    -packageCachePath "$LUME_PACKAGE_CACHE"
+    -onlyUsePackageVersionsFromResolvedFile
+)
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    resolve_args+=(-disablePackageRepositoryCache)
+fi
+echo "Resolving packages."
+xcodebuild -resolvePackageDependencies "${resolve_args[@]}" >"$result_dir/resolve.log" 2>&1 || {
+    tail -30 "$result_dir/resolve.log" >&2
+    exit 1
+}
+for patch in "$PWD"/Patches/*.patch; do
+    [[ -e "$patch" ]] || continue
+    package="$(basename "$patch")"
+    package="${package%%-*}"
+    checkout="$LUME_SHARED_SPM/checkouts/$package"
+    if git -C "$checkout" apply --reverse --check "$patch" 2>/dev/null; then
+        continue
+    fi
+    git -C "$checkout" apply "$patch"
+    echo "Patched $package with $(basename "$patch")."
+done
+
 echo "Building $platform. Log: $result_dir/build.log"
 if ! xcodebuild build "${build_args[@]}" 2>&1 |
     awk '!/-authenticationKey(Path|ID|IssuerID)/' >"$result_dir/build.log"; then
